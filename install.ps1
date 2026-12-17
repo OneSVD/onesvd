@@ -11,10 +11,10 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$version = '0.1.2'
-$sourceCommit = '28e8cacdcd09b575d1991ff806cf25db25c86334'
-$releaseHash = '08acd477b39f93cc821709ab1a5ef37de6b16c75c7f443cb54cfd8848d21fbea'
-$sourceHash = 'f585b4c1c598b3f1ad8bbb8573b48091981c7d95b364fea961183ad7beca8c09'
+$version = '0.1.3'
+$sourceCommit = '979849f3b05dffd8635c24b41eb0a9fc4b2c927f'
+$releaseHash = '8ea6e5bbbfd531315a392a6afd16e2d55b529175deedeb05959db2502d487f72'
+$sourceHash = '9df8c3dd426d026592f514acd3b2fa4264f694adca32c97af7865cb460f69b46'
 
 function Get-OneSvdHash($InputData) {
     $sha = [Security.Cryptography.SHA256]::Create()

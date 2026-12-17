@@ -14,7 +14,7 @@ Open a terminal **in the folder you want to watch**. Choose a dedicated data fol
 
 #### Download and run the released EXE
 
-For the quickest start, the installer downloads the [Windows x64 executable](https://github.com/OneSVD/onesvd/releases/download/v0.1.2/onesvd-rust-windows-x64.exe) from GitHub Releases and checks its SHA-256 before running it. No compiler required.
+For the quickest start, the installer downloads the [Windows x64 executable](https://github.com/OneSVD/onesvd/releases/download/v0.1.3/onesvd-rust-windows-x64.exe) from GitHub Releases and checks its SHA-256 before running it. No compiler required.
 
 ```powershell
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OneSVD/onesvd/main/install.ps1'))) -Release
@@ -22,7 +22,7 @@ For the quickest start, the installer downloads the [Windows x64 executable](htt
 
 #### Build from source and run
 
-The installer downloads the [tagged source](https://github.com/OneSVD/onesvd/tree/v0.1.2), verifies the build inputs and runs `cargo build --release --locked`. It removes the temporary Rust and C compilers after the build. Allow a few minutes on the first run.
+The installer downloads the [tagged source](https://github.com/OneSVD/onesvd/tree/v0.1.3), verifies the build inputs and runs `cargo build --release --locked`. It removes the temporary Rust and C compilers after the build. Allow a few minutes on the first run.
 
 ```powershell
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OneSVD/onesvd/main/install.ps1')))
@@ -68,7 +68,7 @@ Open [http://127.0.0.1:7777/](http://127.0.0.1:7777/) or the address printed in 
 
 All quickstarts listen only on this computer. Other local users can access the server unless you set an access token. The installers leave startup settings and firewall rules unchanged. OneSVD reuses saved hashes for unchanged files after a restart.
 
-You can also [download the executable and checksums](https://github.com/OneSVD/onesvd/releases/tag/v0.1.2). Keep the executable outside the watched folder. On Linux, make it executable with `chmod +x onesvd-rust-linux-x64`. Run it with `serve` followed by the folder path. On Windows the installer provides the same commands under `onesvd`. The examples below use the Cargo build name `onesvd-rust` or `onesvd-rust.exe`.
+You can also [download the executable and checksums](https://github.com/OneSVD/onesvd/releases/tag/v0.1.3). Keep the executable outside the watched folder. On Linux, make it executable with `chmod +x onesvd-rust-linux-x64`. Run it with `serve` followed by the folder path. On Windows the installer provides the same commands under `onesvd`. The examples below use the Cargo build name `onesvd-rust` or `onesvd-rust.exe`.
 
 ## Using OneSVD
 
