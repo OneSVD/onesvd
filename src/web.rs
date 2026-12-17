@@ -3,6 +3,8 @@ mod actions;
 mod auth;
 mod files;
 mod graph;
+#[cfg(test)]
+mod listener_tests;
 mod live;
 mod manage;
 pub(crate) mod network;
@@ -112,6 +114,15 @@ pub(crate) async fn serve_ready(
     ready: impl FnOnce() -> io::Result<()>,
 ) -> io::Result<()> {
     let listener = tokio::net::TcpListener::bind(network.bind).await?;
+    let app = listener_app(&server_router(root, shared)?, network);
+    println!("OneSVD listening at http://{}/", listener.local_addr()?);
+    ready()?;
+    serve_listener(listener, app).await
+}
+
+// Build a single vault even when the service has both local and LAN listeners.
+// Upload reservations, auth sessions, web locks and live events are shared.
+pub(crate) fn server_router(root: PathBuf, shared: Shared) -> io::Result<Router> {
     let root = root.canonicalize()?;
     let root_id = vault_id(&root);
     let app = Arc::new(Server {
@@ -208,13 +219,21 @@ pub(crate) async fn serve_ready(
             post(actions::upload).layer(DefaultBodyLimit::disable()),
         )
         .route("/health", get(|| async { Json(json!({"ok":true})) }))
-        .layer(middleware::from_fn_with_state(
-            network,
-            network::local_origin,
-        ))
         .with_state(app);
-    println!("OneSVD listening at http://{}/", listener.local_addr()?);
-    ready()?;
+    Ok(router)
+}
+
+pub(crate) fn listener_app(router: &Router, network: network::Network) -> Router {
+    router.clone().layer(middleware::from_fn_with_state(
+        network,
+        network::local_origin,
+    ))
+}
+
+pub(crate) async fn serve_listener(
+    listener: tokio::net::TcpListener,
+    router: Router,
+) -> io::Result<()> {
     axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),

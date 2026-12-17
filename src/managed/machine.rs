@@ -1,8 +1,8 @@
 //! A machine-wide SCM service has its own protected executable and settings.
 //! Only its data directory and the selected vault need write access at runtime.
 use super::{
-    access_token, digest, invalid, launch, logs, permissions, save, scm, service_host, Instance,
-    Slot,
+    access_token, digest, invalid, lan, launch, logs, permissions, save, scm, service_host,
+    Instance, Slot,
 };
 use crate::{web, Shared};
 use serde::{Deserialize, Serialize};
@@ -37,6 +37,8 @@ const LIMITS: [&str; 4] = [
 struct Config {
     root: PathBuf,
     owner: String,
+    #[serde(default)]
+    lan_subnet: Option<String>,
     token_sha256: Option<String>,
     upload_lock: Option<String>,
     limits: BTreeMap<String, u64>,
@@ -48,6 +50,7 @@ impl Config {
         owner: String,
         old: Option<&Config>,
         session: Option<&Instance>,
+        lan_subnet: Option<String>,
     ) -> io::Result<Self> {
         let old = old.filter(|c| c.root == root);
         let session = session.filter(|s| s.root == root && old.is_none());
@@ -60,6 +63,7 @@ impl Config {
         Ok(Self {
             owner,
             root,
+            lan_subnet,
             token_sha256: access_token()?
                 .or_else(|| old.and_then(|c| c.token_sha256.clone()))
                 .or_else(|| session.and_then(|s| s.token_sha256.clone())),
@@ -68,6 +72,21 @@ impl Config {
                 .or_else(|| session.and_then(|s| s.upload_lock.clone())),
             limits,
         })
+    }
+
+    fn validate_lan(&self) -> io::Result<()> {
+        if let Some(cidr) = &self.lan_subnet {
+            lan::validate(cidr)?;
+            // Check the actual digest before starting either listener. An empty
+            // environment value would otherwise mean anonymous access to Auth.
+            let mut bytes = [0u8; 32];
+            hex::decode_to_slice(self.token_sha256.as_deref().unwrap_or(""), &mut bytes).map_err(
+                |_| {
+                    invalid("LAN access needs a token. Rerun the installer with -LAN -PromptToken.")
+                },
+            )?;
+        }
+        Ok(())
     }
 
     fn apply(&self, data: &Path) {
@@ -232,6 +251,68 @@ impl Installation {
             self.port,
             drive_path(&config.root)?
         );
+        if let Some(subnet) = &config.lan_subnet {
+            if status.running {
+                if let Some(ip) = self.bound_address(status.pid) {
+                    println!("LAN http://{ip}:{}/ (allowed network {subnet})", self.port);
+                } else {
+                    println!(
+                        "LAN waiting for {subnet} on port {}. Check onesvd logs --port {}.",
+                        self.port, self.port
+                    );
+                }
+            } else {
+                println!("LAN configured for {subnet}");
+            }
+        }
+        Ok(())
+    }
+
+    fn bound_address(&self, pid: u32) -> Option<Ipv4Addr> {
+        let file = fs::read_to_string(self.data.join("lan.addr")).ok()?;
+        let (process, ip) = file.split_once(' ')?;
+        if process.parse::<u32>().ok()? != pid {
+            return None;
+        }
+        ip.parse().ok()
+    }
+
+    // Only the elevated install/remove paths invoke NetSecurity. The service
+    // itself runs without administrator rights and never edits firewall rules.
+    fn firewall(&self, subnet: Option<&str>) -> io::Result<()> {
+        let script = concat!(
+            "$ErrorActionPreference = 'Stop'\n",
+            include_str!("firewall.ps1"),
+            "\nif ($env:ONESVD_RULE_SUBNET) {\n",
+            " Set-OneSvdLanFirewall -Port $env:ONESVD_RULE_PORT -Subnet $env:ONESVD_RULE_SUBNET -Image $env:ONESVD_RULE_IMAGE\n",
+            "} else {\n",
+            " Remove-OneSvdLanFirewall -Port $env:ONESVD_RULE_PORT -Image $env:ONESVD_RULE_IMAGE\n",
+            "}\n"
+        );
+        let system = known_folder(CSIDL_SYSTEM)?;
+        let result = Command::new(system.join(r"WindowsPowerShell\v1.0\powershell.exe"))
+            .args([
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                script,
+            ])
+            .current_dir(&system)
+            .env("ONESVD_RULE_PORT", self.port.to_string())
+            .env("ONESVD_RULE_IMAGE", drive_path(&self.exe)?)
+            .env("ONESVD_RULE_SUBNET", subnet.unwrap_or(""))
+            .env_remove("ONESVD_TOKEN")
+            .env_remove("ONESVD_TOKEN_SHA256")
+            .env_remove("ONESVD_UPLOAD_LOCK")
+            .output()?;
+        if !result.status.success() {
+            return Err(io::Error::other(format!(
+                "Windows Firewall: {}",
+                String::from_utf8_lossy(&result.stderr).trim()
+            )));
+        }
+        print!("{}", String::from_utf8_lossy(&result.stdout));
         Ok(())
     }
 
@@ -285,6 +366,12 @@ impl Installation {
             .read()?
             .ok_or_else(|| invalid("service configuration missing"))?;
         check_root(&config.root)?;
+        config.validate_lan()?;
+        if config.lan_subnet.is_some() {
+            if let Err(error) = save(&self.data.join("lan.addr"), b"") {
+                eprintln!("Could not clear LAN status: {error}");
+            }
+        }
         config.apply(&self.data);
         let network = web::network::Network::new(
             Ipv4Addr::LOCALHOST,
@@ -295,8 +382,20 @@ impl Installation {
         let shared = Shared::start_persistent(config.root.clone(), 4, false)?;
         let runtime = tokio::runtime::Runtime::new()?;
         runtime.block_on(async {
+            let listener = tokio::net::TcpListener::bind(network.bind).await?;
+            let router = web::server_router(config.root, shared)?;
+            let local = web::listener_app(&router, network);
+            println!("OneSVD listening at http://{}/", listener.local_addr()?);
+            service.ready()?;
+            let network_task = async {
+                match config.lan_subnet {
+                    Some(cidr) => lan::serve(router, self.port, cidr, self.data).await,
+                    None => std::future::pending().await,
+                }
+            };
             tokio::select! {
-                result = web::serve_ready(network, config.root, shared, || service.ready()) => result,
+                result = web::serve_listener(listener, local) => result,
+                result = network_task => result,
                 _ = service.stopped() => Ok(()),
             }
         })
@@ -377,7 +476,7 @@ fn check_owner(config: &Config, owner: &str) -> io::Result<()> {
     Ok(())
 }
 
-pub(super) fn install(slot: &Slot, root: PathBuf) -> io::Result<()> {
+pub(super) fn install(slot: &Slot, root: PathBuf, lan_subnet: Option<String>) -> io::Result<()> {
     direct(&root)?;
     check_root(&root)?;
     let port = slot.port;
@@ -402,7 +501,11 @@ pub(super) fn install(slot: &Slot, root: PathBuf) -> io::Result<()> {
             "port {port} already has a different session"
         )));
     }
-    let config = Config::new(root, owner, old.as_ref(), session.as_ref())?;
+    let config = Config::new(root, owner, old.as_ref(), session.as_ref(), lan_subnet)?;
+    config.validate_lan()?;
+    let lan_ip = config.lan_subnet.as_deref().map(|cidr| {
+        lan::address(cidr)?.ok_or_else(|| invalid(format!("no unique active Ethernet or Wi-Fi address on {cidr}. Verify the adapter and -Subnet.")))
+    }).transpose()?;
     let bytes = fs::read(env::current_exe()?)?;
     let previous = if app.exe.try_exists()? {
         Some(fs::read(&app.exe)?)
@@ -412,6 +515,12 @@ pub(super) fn install(slot: &Slot, root: PathBuf) -> io::Result<()> {
     let changed = previous.as_ref() != Some(&bytes);
     if let Some(running) = status.filter(|s| s.running && !changed && old.as_ref() == Some(&config))
     {
+        if lan_ip.is_some() && app.bound_address(running.pid) != lan_ip {
+            return Err(invalid(format!("LAN listener unavailable on port {port}. Check onesvd logs --port {port} and retry.")));
+        }
+        if config.lan_subnet.is_some() {
+            app.firewall(config.lan_subnet.as_deref())?;
+        }
         return app.show(&config, running);
     }
     fs::create_dir_all(&app.data)?;
@@ -437,11 +546,31 @@ pub(super) fn install(slot: &Slot, root: PathBuf) -> io::Result<()> {
             TcpListener::bind((Ipv4Addr::LOCALHOST, port))
                 .map_err(|e| io::Error::new(e.kind(), format!("cannot bind port {port}: {e}")))?,
         );
+        if let Some(ip) = lan_ip {
+            drop(TcpListener::bind((ip, port)).map_err(|e| io::Error::new(e.kind(),
+                format!("cannot listen at {ip}:{port}. Check for an older LAN instance or choose -Port: {e}")))?);
+        }
         if created {
             migrate_cache(slot, &config.root, &app.data)?;
         }
         save(&app.config, &serde_json::to_vec(&config)?)?;
-        scm::start(port, &app.exe)
+        let started = scm::start(port, &app.exe)?;
+        if let Some(ip) = lan_ip {
+            for _ in 0..50 {
+                if app.bound_address(started.pid) == Some(ip) {
+                    app.firewall(config.lan_subnet.as_deref())?;
+                    return Ok(started);
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+            return Err(invalid(format!(
+                "LAN listener did not start on {ip}:{port}"
+            )));
+        }
+        if old.as_ref().is_some_and(|c| c.lan_subnet.is_some()) {
+            app.firewall(None)?;
+        }
+        Ok(started)
     };
     match apply() {
         Ok(state) => app.show(&config, state),
@@ -512,6 +641,9 @@ pub(super) fn manage(action: &str, port: u16, folder: Option<&Path>) -> io::Resu
         "logs" => logs(&app.data.join("service.log"))?,
         "remove-service" => {
             scm::stop(port, &app.exe)?;
+            if config.lan_subnet.is_some() {
+                app.firewall(None)?;
+            }
             app.revoke(&config)?;
             scm::delete(port, &app.exe)?;
             println!(
@@ -597,13 +729,34 @@ mod tests {
         let config = Config {
             root: PathBuf::from(r"\\?\C:\My Files"),
             owner: permissions::current_sid().unwrap(),
+            lan_subnet: Some("192.168.1.0/24".to_string()),
             token_sha256: Some("ab".repeat(32)),
             upload_lock: Some("cd".repeat(32)),
             limits: BTreeMap::from([("ONESVD_QUOTA_BYTES".into(), 250)]),
         };
         let saved: Config = serde_json::from_slice(&serde_json::to_vec(&config).unwrap()).unwrap();
         assert!(config == saved);
+        saved.validate_lan().unwrap();
         check_owner(&saved, &config.owner).unwrap();
         assert!(check_owner(&saved, "another").is_err());
+    }
+
+    #[test]
+    fn old_services_stay_local_and_lan_requires_a_valid_token() {
+        let mut saved: Config = serde_json::from_value(serde_json::json!({
+            "owner": "user", "root": "D:\\Files", "limits": {},
+            "token_sha256": null, "upload_lock": null
+        }))
+        .unwrap();
+        assert!(saved.lan_subnet.is_none());
+        saved.validate_lan().unwrap();
+        saved.lan_subnet = Some("192.168.1.0/24".into());
+        assert!(saved.validate_lan().is_err());
+        saved.token_sha256 = Some(String::new());
+        assert!(saved.validate_lan().is_err());
+        saved.token_sha256 = Some("ab".repeat(32));
+        saved.validate_lan().unwrap();
+        saved.lan_subnet = Some("0.0.0.0/0".into());
+        assert!(saved.validate_lan().is_err());
     }
 }

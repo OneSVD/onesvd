@@ -32,7 +32,7 @@ const USAGE: &str = "OneSVD — hash or serve a local directory
   onesvd-rust tray  [--host IPv4] [--port 7777] PATH (Windows)
 
 Windows services and background instances:
-  onesvd install-service [--port PORT] -- PATH   (Administrator)
+  onesvd install-service [--port PORT] [--lan-subnet CIDR] -- PATH   (Administrator)
   onesvd remove-service [--port PORT]            (Administrator)
   onesvd start [--port PORT] [-- PATH]
   onesvd status | stop | restart | logs [--port PORT]
