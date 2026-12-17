@@ -1,5 +1,7 @@
 # OneSVD benchmarks on Windows x64
 
+[View the benchmark graphs](../README.md#benchmarks). To regenerate them from the CSV files, run `python benchmarks/charts.py` from the repository root with Python 3. No extra packages are required.
+
 The pre-release Rust build scanned **16 × 32 MiB in 73.79 ms** with four readers and **289.76 ms** with one. Parallel readers can work on separate files. A single 512 MiB file still needs one ordered SHA-256 stream.
 
 ## Pre-release Rust build

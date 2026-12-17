@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="546" viewBox="0 0 880 546" role="img" aria-labelledby="title desc">
+<title id="title">Directory hash · Whole command</title>
+<desc id="desc">Median milliseconds over eight runs. Lower is faster. 4,096 × 4 KiB — Rust 122.24, Go 155.52, Bash / Python 2142.52. 16 × 32 MiB — Rust 158.83, Go 149.00, Bash / Python 742.49. 1 × 512 MiB — Rust 329.04, Go 347.36, Bash / Python 520.67. 1,089 mixed files — Rust 213.85, Go 236.36, Bash / Python 1105.15.</desc>
+<rect width="880" height="546" rx="14" fill="#0d171c"/>
+<g font-family="Segoe UI, Helvetica, Arial, sans-serif" fill="#eff7fa">
+<text x="25" y="37" text-anchor="start" font-size="23" font-weight="700" fill="#eff7fa">Directory hash · Whole command</text>
+<text x="854" y="36" text-anchor="end" font-size="17" font-weight="500" fill="#b4c9d1">Median time (ms)</text>
+<text x="25" y="72" text-anchor="start" font-size="15" font-weight="400" fill="#aac1ca">Workload</text>
+<text x="192" y="72" text-anchor="start" font-size="15" font-weight="400" fill="#aac1ca">Method</text>
+<text x="331.0" y="72" text-anchor="middle" font-size="15" font-weight="400" fill="#aac1ca">0</text>
+<path d="M331.0 84 V534" stroke="#293b44"/>
+<text x="434.25" y="72" text-anchor="middle" font-size="15" font-weight="400" fill="#aac1ca">550</text>
+<path d="M434.25 84 V534" stroke="#293b44"/>
+<text x="537.5" y="72" text-anchor="middle" font-size="15" font-weight="400" fill="#aac1ca">1,100</text>
+<path d="M537.5 84 V534" stroke="#293b44"/>
+<text x="640.75" y="72" text-anchor="middle" font-size="15" font-weight="400" fill="#aac1ca">1,650</text>
+<path d="M640.75 84 V534" stroke="#293b44"/>
+<text x="744.0" y="72" text-anchor="middle" font-size="15" font-weight="400" fill="#aac1ca">2,200</text>
+<path d="M744.0 84 V534" stroke="#293b44"/>
+<path d="M24 80 H856" stroke="#293b44"/>
+<text x="25" y="143" text-anchor="start" font-size="17" font-weight="600" fill="#eff7fa">4,096 × 4 KiB</text>
+<text x="192" y="111" text-anchor="start" font-size="16" font-weight="400" fill="#c6d6de">Rust</text>
+<rect x="331" y="98" width="22.948" height="14" rx="2" fill="#34dfaa"/>
+<text x="854" y="111" text-anchor="end" font-size="18" font-weight="600" fill="#34dfaa">122.24</text>
+<text x="192" y="143" text-anchor="start" font-size="16" font-weight="400" fill="#c6d6de">Go</text>
+<rect x="331" y="130" width="29.196" height="14" rx="2" fill="#83b4ff"/>
+<text x="854" y="143" text-anchor="end" font-size="18" font-weight="600" fill="#83b4ff">155.52</text>
+<text x="192" y="175" text-anchor="start" font-size="16" font-weight="400" fill="#c6d6de">Bash / Python</text>
+<rect x="331" y="162" width="402.209" height="14" rx="2" fill="#ffbf76"/>
+<text x="854" y="175" text-anchor="end" font-size="18" font-weight="600" fill="#ffbf76">2,142.52</text>
+<path d="M24 194 H856" stroke="#293b44"/>
+<text x="25" y="257" text-anchor="start" font-size="17" font-weight="600" fill="#eff7fa">16 × 32 MiB</text>
+<text x="192" y="225" text-anchor="start" font-size="16" font-weight="400" fill="#c6d6de">Rust</text>
+<rect x="331" y="212" width="29.816" height="14" rx="2" fill="#34dfaa"/>
+<text x="854" y="225" text-anchor="end" font-size="18" font-weight="600" fill="#34dfaa">158.83</text>
+<text x="192" y="257" text-anchor="start" font-size="16" font-weight="400" fill="#c6d6de">Go</text>
+<rect x="331" y="244" width="27.971" height="14" rx="2" fill="#83b4ff"/>
+<text x="854" y="257" text-anchor="end" font-size="18" font-weight="600" fill="#83b4ff">149.00</text>
+<text x="192" y="289" text-anchor="start" font-size="16" font-weight="400" fill="#c6d6de">Bash / Python</text>
+<rect x="331" y="276" width="139.385" height="14" rx="2" fill="#ffbf76"/>
+<text x="854" y="289" text-anchor="end" font-size="18" font-weight="600" fill="#ffbf76">742.49</text>
+<path d="M24 308 H856" stroke="#293b44"/>
+<text x="25" y="371" text-anchor="start" font-size="17" font-weight="600" fill="#eff7fa">1 × 512 MiB</text>
+<text x="192" y="339" text-anchor="start" font-size="16" font-weight="400" fill="#c6d6de">Rust</text>
+<rect x="331" y="326" width="61.769" height="14" rx="2" fill="#34dfaa"/>
+<text x="854" y="339" text-anchor="end" font-size="18" font-weight="600" fill="#34dfaa">329.04</text>
+<text x="192" y="371" text-anchor="start" font-size="16" font-weight="400" fill="#c6d6de">Go</text>
+<rect x="331" y="358" width="65.210" height="14" rx="2" fill="#83b4ff"/>
+<text x="854" y="371" text-anchor="end" font-size="18" font-weight="600" fill="#83b4ff">347.36</text>
+<text x="192" y="403" text-anchor="start" font-size="16" font-weight="400" fill="#c6d6de">Bash / Python</text>
+<rect x="331" y="390" width="97.745" height="14" rx="2" fill="#ffbf76"/>
+<text x="854" y="403" text-anchor="end" font-size="18" font-weight="600" fill="#ffbf76">520.67</text>
+<path d="M24 422 H856" stroke="#293b44"/>
+<text x="25" y="485" text-anchor="start" font-size="17" font-weight="600" fill="#eff7fa">1,089 mixed files</text>
+<text x="192" y="453" text-anchor="start" font-size="16" font-weight="400" fill="#c6d6de">Rust</text>
+<rect x="331" y="440" width="40.146" height="14" rx="2" fill="#34dfaa"/>
+<text x="854" y="453" text-anchor="end" font-size="18" font-weight="600" fill="#34dfaa">213.85</text>
+<text x="192" y="485" text-anchor="start" font-size="16" font-weight="400" fill="#c6d6de">Go</text>
+<rect x="331" y="472" width="44.371" height="14" rx="2" fill="#83b4ff"/>
+<text x="854" y="485" text-anchor="end" font-size="18" font-weight="600" fill="#83b4ff">236.36</text>
+<text x="192" y="517" text-anchor="start" font-size="16" font-weight="400" fill="#c6d6de">Bash / Python</text>
+<rect x="331" y="504" width="207.467" height="14" rx="2" fill="#ffbf76"/>
+<text x="854" y="517" text-anchor="end" font-size="18" font-weight="600" fill="#ffbf76">1,105.15</text>
+</g></svg>

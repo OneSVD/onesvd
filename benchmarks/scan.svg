@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="322" viewBox="0 0 880 322" role="img" aria-labelledby="title desc">
+<title id="title">Rust · Full scan</title>
+<desc id="desc">Median milliseconds over eight runs. Lower is faster. 4,096 × 4 KiB — 4 readers 65.19. 16 × 32 MiB — 4 readers 73.79, 1 reader 289.76. 1 × 512 MiB — 4 readers 265.36. 1,089 mixed files — 4 readers 41.45.</desc>
+<rect width="880" height="322" rx="14" fill="#0d171c"/>
+<g font-family="Segoe UI, Helvetica, Arial, sans-serif" fill="#eff7fa">
+<text x="25" y="37" text-anchor="start" font-size="23" font-weight="700" fill="#eff7fa">Rust · Full scan</text>
+<text x="854" y="36" text-anchor="end" font-size="17" font-weight="500" fill="#b4c9d1">Median time (ms)</text>
+<text x="25" y="72" text-anchor="start" font-size="15" font-weight="400" fill="#aac1ca">Workload</text>
+<text x="192" y="72" text-anchor="start" font-size="15" font-weight="400" fill="#aac1ca">Method</text>
+<text x="331.0" y="72" text-anchor="middle" font-size="15" font-weight="400" fill="#aac1ca">0</text>
+<path d="M331.0 84 V310" stroke="#293b44"/>
+<text x="434.25" y="72" text-anchor="middle" font-size="15" font-weight="400" fill="#aac1ca">75</text>
+<path d="M434.25 84 V310" stroke="#293b44"/>
+<text x="537.5" y="72" text-anchor="middle" font-size="15" font-weight="400" fill="#aac1ca">150</text>
+<path d="M537.5 84 V310" stroke="#293b44"/>
+<text x="640.75" y="72" text-anchor="middle" font-size="15" font-weight="400" fill="#aac1ca">225</text>
+<path d="M640.75 84 V310" stroke="#293b44"/>
+<text x="744.0" y="72" text-anchor="middle" font-size="15" font-weight="400" fill="#aac1ca">300</text>
+<path d="M744.0 84 V310" stroke="#293b44"/>
+<path d="M24 80 H856" stroke="#293b44"/>
+<text x="25" y="111" text-anchor="start" font-size="17" font-weight="600" fill="#eff7fa">4,096 × 4 KiB</text>
+<text x="192" y="111" text-anchor="start" font-size="16" font-weight="400" fill="#c6d6de">4 readers</text>
+<rect x="331" y="98" width="89.752" height="14" rx="2" fill="#34dfaa"/>
+<text x="854" y="111" text-anchor="end" font-size="18" font-weight="600" fill="#34dfaa">65.19</text>
+<path d="M24 130 H856" stroke="#293b44"/>
+<text x="25" y="177" text-anchor="start" font-size="17" font-weight="600" fill="#eff7fa">16 × 32 MiB</text>
+<text x="192" y="161" text-anchor="start" font-size="16" font-weight="400" fill="#c6d6de">4 readers</text>
+<rect x="331" y="148" width="101.585" height="14" rx="2" fill="#34dfaa"/>
+<text x="854" y="161" text-anchor="end" font-size="18" font-weight="600" fill="#34dfaa">73.79</text>
+<text x="192" y="193" text-anchor="start" font-size="16" font-weight="400" fill="#c6d6de">1 reader</text>
+<rect x="331" y="180" width="398.899" height="14" rx="2" fill="#b0c1ce"/>
+<text x="854" y="193" text-anchor="end" font-size="18" font-weight="600" fill="#b0c1ce">289.76</text>
+<path d="M24 212 H856" stroke="#293b44"/>
+<text x="25" y="243" text-anchor="start" font-size="17" font-weight="600" fill="#eff7fa">1 × 512 MiB</text>
+<text x="192" y="243" text-anchor="start" font-size="16" font-weight="400" fill="#c6d6de">4 readers</text>
+<rect x="331" y="230" width="365.305" height="14" rx="2" fill="#34dfaa"/>
+<text x="854" y="243" text-anchor="end" font-size="18" font-weight="600" fill="#34dfaa">265.36</text>
+<path d="M24 262 H856" stroke="#293b44"/>
+<text x="25" y="293" text-anchor="start" font-size="17" font-weight="600" fill="#eff7fa">1,089 mixed files</text>
+<text x="192" y="293" text-anchor="start" font-size="16" font-weight="400" fill="#c6d6de">4 readers</text>
+<rect x="331" y="280" width="57.056" height="14" rx="2" fill="#34dfaa"/>
+<text x="854" y="293" text-anchor="end" font-size="18" font-weight="600" fill="#34dfaa">41.45</text>
+</g></svg>
