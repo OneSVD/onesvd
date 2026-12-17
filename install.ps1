@@ -4,6 +4,7 @@ param(
     [Alias('Vault')][ValidateNotNullOrEmpty()][string]$Dir = '.',
     [ValidateRange(1,65535)][int]$Port = 7777,
     [switch]$PromptToken,
+    [switch]$SessionOnly,
     [switch]$NoPathUpdate,
     [switch]$Release,
     [switch]$Rebuild,
@@ -11,10 +12,10 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$version = '0.1.3'
-$sourceCommit = '979849f3b05dffd8635c24b41eb0a9fc4b2c927f'
-$releaseHash = '8ea6e5bbbfd531315a392a6afd16e2d55b529175deedeb05959db2502d487f72'
-$sourceHash = '9df8c3dd426d026592f514acd3b2fa4264f694adca32c97af7865cb460f69b46'
+$version = '0.1.4'
+$sourceCommit = 'f8631c238053cab596cec8ecd57c3fb486517e08'
+$releaseHash = '92e7a056ed6e098b62849d0b102d9c410cab8dec36038613ffd75001fe580fc8'
+$sourceHash = 'ffb63f4a49bcf52b203b059b01fa6e98915a338b756eeeec8a2e0e690e8cf1e5'
 
 function Get-OneSvdHash($InputData) {
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -107,12 +108,30 @@ function Test-OneSvdPath([string]$Location) {
     }
 }
 
+if (!$SessionOnly) {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+    if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw 'Run PowerShell as Administrator to install the automatic OneSVD Windows service. For a per-user process only, use -SessionOnly.'
+    }
+    if (![Environment]::Is64BitProcess) { throw 'Run the installer in 64-bit PowerShell.' }
+} elseif (Test-Path -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\OneSVD-$Port") {
+    throw "OneSVD-$Port is already registered as a service. Choose a different -Port for -SessionOnly."
+}
 $folder = Get-Item -LiteralPath $Dir -Force
 if ($folder -isnot [IO.DirectoryInfo]) { throw 'Use -Dir with an existing filesystem folder.' }
 if ($env:LOCALAPPDATA -notmatch '^[a-zA-Z]:[\\/]') { throw 'Expected a local Windows profile.' }
 $vault = $folder.FullName
-$base = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'OneSVD'))
+$parent = if ($SessionOnly) { $env:LOCALAPPDATA } else { [Environment]::GetFolderPath('ProgramFiles') }
+$base = [IO.Path]::GetFullPath((Join-Path $parent 'OneSVD'))
 $vaultPrefix = $vault.TrimEnd('\') + '\'
+if (!$SessionOnly) {
+    foreach ($systemDir in @([Environment]::GetFolderPath('Windows'), [Environment]::GetFolderPath('ProgramFiles'), [Environment]::GetFolderPath('ProgramFilesX86'))) {
+        if ($systemDir -and $vaultPrefix.StartsWith($systemDir + '\', [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Choose a dedicated data folder outside Windows and Program Files with -Dir. Current folder is $vault."
+        }
+    }
+}
 if (($base + '\').StartsWith($vaultPrefix, [StringComparison]::OrdinalIgnoreCase) -or
     $vaultPrefix.StartsWith($base + '\', [StringComparison]::OrdinalIgnoreCase)) {
     throw 'Use -Dir to choose a watched folder separate from the OneSVD install directory.'
@@ -211,10 +230,17 @@ try {
                 $secret.Dispose()
             }
         }
-        & $exe start --port $Port -- $vault
+        if ($SessionOnly) {
+            & $exe start --port $Port -- $vault
+        } else {
+            & $exe install-service --port $Port -- $vault
+        }
         if ($LASTEXITCODE) { throw "OneSVD could not start on port $Port. Run onesvd list or choose -Port." }
     } finally {
         if ($PromptToken) { $env:ONESVD_TOKEN_SHA256 = $prior }
+    }
+    if (!$SessionOnly) {
+        Write-Host "OneSVD-$Port is installed as an automatic Windows service. It starts at boot before sign-in."
     }
     Write-Host 'You can close this terminal. Manage OneSVD with onesvd status, logs, stop, start or restart.'
 } finally { $lock.Dispose() }

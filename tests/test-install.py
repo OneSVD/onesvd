@@ -113,6 +113,44 @@ def check_watcher(url, folder):
     assert list(folder.iterdir()) == [folder / "sample.txt"]
 
 
+def check_service_requires_admin(run, shell, data):
+    # Never pass the default installer a real executable or run it elevated.
+    # Fail before any download, elevation prompt, or persistent change.
+    script = r"""
+        $ErrorActionPreference = 'Stop'
+        $service = "Registry::HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\OneSVD-$env:TEST_PORT"
+        $instance = "$env:ProgramFiles\OneSVD\services\$env:TEST_PORT"
+        if ((Test-Path -LiteralPath $service) -or (Test-Path -LiteralPath $instance)) {
+            throw 'Test port belongs to an existing service'
+        }
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+        $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+        if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            Write-Output 'Skipped non-admin guard in elevated PowerShell'
+            return
+        }
+        function Invoke-WebRequest { throw 'Unexpected download before checking privileges' }
+        function Start-Process { throw 'Unexpected process launch before checking privileges' }
+        $install = [scriptblock]::Create([IO.File]::ReadAllText($env:TEST_SCRIPT))
+        foreach ($options in @(@{}, @{Release=$true})) {
+            try {
+                & $install -NoPathUpdate -Port $env:TEST_PORT @options
+                throw 'Service installation succeeded without elevation'
+            } catch {
+                if ($_.Exception.Message -notlike '*Run PowerShell as Administrator*') { throw }
+            }
+            if ((Test-Path -LiteralPath $service) -or (Test-Path -LiteralPath $instance)) {
+                throw 'Unexpected service registration or files'
+            }
+        }
+        Write-Output 'Passed non-admin service guard for source and release'
+    """
+    output = run(shell, "-NoProfile", "-NonInteractive", "-Command", script)
+    assert "Passed non-admin" in output or "Skipped non-admin" in output, output
+    assert not (data / "OneSVD").exists(), "Default install wrote user data before checking elevation"
+    print(shell, output.strip())
+
+
 def run_windows(tmp, shell, binary, origin, downloads, digest):
     cwd, other, data, env = make_profile(tmp)
     exe = data / "OneSVD" / "bin" / "onesvd.exe"
@@ -142,7 +180,7 @@ def run_windows(tmp, shell, binary, origin, downloads, digest):
             }
             $options.PromptToken = $true
         }
-        & $install -NoPathUpdate -Port $env:TEST_PORT @options
+        & $install -SessionOnly -NoPathUpdate -Port $env:TEST_PORT @options
         $expected = Join-Path $env:LOCALAPPDATA 'OneSVD\\bin\\onesvd.exe'
         if ((Get-Command onesvd -CommandType Application).Source -ne $expected) {
             throw 'Installed CLI missing from this shell'
@@ -170,6 +208,8 @@ def run_windows(tmp, shell, binary, origin, downloads, digest):
         assert pid and url in status and read(url, "/health")["ok"], status
         return pid[1]
 
+    check_service_requires_admin(run, shell, data)
+    assert list(cwd.iterdir()) == [cwd / "sample.txt"] and not (tmp / "cache").exists()
     try:
         install(directory="missing", success=False)
         assert not downloads

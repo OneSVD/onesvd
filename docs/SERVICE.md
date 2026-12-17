@@ -1,12 +1,52 @@
 # Running OneSVD in the background
 
-The [Windows quickstart](../README.md#windows-x64) already runs in the background when you close PowerShell. Use this guide for automatic startup at sign-in or boot. Scheduled tasks and systemd services have their own management commands. Stop any quickstart instance using the same address and port before switching.
-
-Build the Rust executable with `cargo build --release --locked` first and run these commands from the repository root. Both installers use an existing local vault and copy the executable to a per-user location. The source checkout can live in OneDrive. Keep the vault, cache and installed files on local storage available at startup. Stop any foreground server on the same port before starting the managed one.
-
-The examples use a specific LAN address. Substitute the address assigned to this computer and the permitted client subnet. Reserve that address if your router uses DHCP. Omit the address and subnet together for loopback only. Defaults are port 7777 and four parallel file readers. Neither installer changes the firewall. The built-in HTTP endpoint sends traffic without TLS. Use it only on a trusted network.
+The [Windows quickstart](../README.md#windows-x64) installs an automatic Windows service. On Linux, use the [systemd instructions](#linux-with-systemd) for automatic startup.
 
 ## Windows
+
+### Install and verify
+
+Use **Run as administrator** with 64-bit PowerShell under the account that owns the instance. Choose an existing local folder available before sign-in, outside Windows and Program Files. Avoid mapped drives, cloud placeholders, junctions, symbolic links and encrypted files that need your user profile. Check `Get-Location` or specify the folder explicitly with `-Dir 'D:\My files'`.
+
+Run either [quickstart command](../README.md#windows-x64). Building from source and downloading with `-Release` both register and start `OneSVD-<port>` with the Windows Service Control Manager. The default port is 7777. Append `-Port 7778` for another vault or `-PromptToken` to set an access token. The service listens on `127.0.0.1` and uses four file readers. Use `-SessionOnly` in a regular PowerShell window for a [per-user process](GUIDE.md#run-only-during-your-windows-session) that ends at sign-out.
+
+Close the installer shell. As the same user in an ordinary PowerShell window, check the running instance and Windows startup setting.
+
+```powershell
+onesvd list
+onesvd status --port 7777
+onesvd logs --port 7777
+Get-Service -Name OneSVD-7777 | Select-Object Name,Status,StartType
+```
+
+Expect `Running` and `Automatic`. Open [the explorer](http://127.0.0.1:7777/) and check **Watched folder** in **Integrity & hash history**. Windows starts the service before sign-in on subsequent boots. The account that installed it can run `onesvd stop --port 7777`, `onesvd start --port 7777` and `onesvd restart --port 7777` without elevation. Stopping the service leaves automatic startup enabled.
+
+### Account and files
+
+Each port has its own virtual account, for example `NT SERVICE\OneSVD-7777`. Installation grants it permission to modify the watched folder, the adjacent upload and recycle directories, and its own data folder. The service runs independently of an interactive Windows sign-in. No Windows password is required for the service account.
+
+| Location under `%ProgramFiles%\OneSVD` | Contents |
+| --- | --- |
+| `bin\onesvd.exe` | Shared management CLI |
+| `services\<port>\onesvd.exe` | Server executable for this port |
+| `services\<port>\service.json` | Owner, watched folder, configured token and lock digests, and limits |
+| `services\<port>\data` | `service.log`, hash cache and integrity history |
+
+Keep `service.json` private. To change the access token, rerun the installer with `-PromptToken`. To adjust [storage and verification defaults](GUIDE.md#storage-and-cleanup), set the environment variables before rerunning it. The service keeps its cache in `data\cache`.
+
+### Migrate, upgrade or remove
+
+Wait for transfers to finish before making changes. Use an elevated 64-bit PowerShell window under the original account.
+
+- **Migrate a per-user instance.** Rerun the quickstart for the same folder and port without `-SessionOnly`. Installation stops a matching session process, reuses its configured access digests and copies available hash and history databases when the destination has none. Busy databases may be skipped. Remove any older scheduled task for that vault first so it cannot start a competing server at boot.
+- **Upgrade.** Rerun the latest quickstart for each folder and port. An unchanged running service keeps its process. A changed build or configuration restarts the affected service. Updating the shared CLI alone leaves the other services on their existing builds.
+- **Remove.** Run `onesvd remove-service --port 7777` to stop and unregister this service and revoke its grants on the vault and adjacent files. This retains the vault, program files, settings, logs, cache and history. You can then install the same port for a different folder. Set its access token separately.
+
+## Optional Windows scheduled tasks
+
+The legacy Task Scheduler scripts below are a separate option for a tray companion or a LAN listener. They use their own executable, settings and management commands. Never run a scheduled task and a service against the same vault or port. Before switching to the service, unregister the tasks with `.\scripts\Manage-OneSVD.ps1 -Action Remove` under their registering account. Before switching to the tasks, remove the service for that port.
+
+For these scripts, build with `cargo build --release --locked` and run the commands from the repository root. Choose an existing local vault. Replace the example LAN address and subnet with your own or omit both for loopback only. Use a trusted network because HTTP is unencrypted. The scripts leave firewall settings unchanged.
 
 Run PowerShell as the vault owner. Choose one mode.
 
@@ -30,7 +70,7 @@ Use `Manage-OneSVD.ps1 -Action Stop`, `Restart` or `Remove` under the registerin
 
 ## Linux with systemd
 
-Run the installer as the vault owner in a session with a user service manager. It uses Bash and standard Linux utilities during installation. The installed user unit starts the Rust executable directly.
+Build with `cargo build --release --locked` and run the installer from the repository root as the vault owner in a session with a user service manager. Choose an existing local vault. Replace the example LAN address and subnet with your own or omit both for loopback only. Use a trusted network because HTTP is unencrypted. The installer uses Bash and standard Linux utilities and leaves firewall settings unchanged. The installed user unit starts the Rust executable directly.
 
 ```bash
 bash scripts/install-linux.sh --vault "$HOME/OneSVD-Vault" \
@@ -57,9 +97,11 @@ Reinstall with `--reuse-config` to retain the verifier. Only disable lingering i
 
 ## Access and cache settings
 
+These settings apply to the optional Task Scheduler and systemd scripts. For the Windows quickstart service, see [Account and files](#account-and-files).
+
 Supply the existing high-entropy access token at the hidden prompt. Alternatively, omit the prompt switch when the setup process already has either `ONESVD_TOKEN` or `ONESVD_TOKEN_SHA256` in its environment. A token is required for LAN binding. Keep it out of command lines, shell history and task arguments. A token set only in a separate running server is unavailable to the installer.
 
-The private `service.env` beside the Windows executable or under `~/.config/onesvd` on Linux stores a SHA-256 verifier. Continue signing in with the original token. Treat the verifier as sensitive because it permits offline guesses. To rotate it, unregister the service, move the old private configuration aside securely and reinstall with the new token.
+The private `service.env` beside the scheduled task executable on Windows or under `~/.config/onesvd` on Linux stores a SHA-256 verifier. Continue signing in with the original token. Treat the verifier as sensitive because it permits offline guesses. To rotate it, unregister the tasks or systemd unit, move the old private configuration aside securely and reinstall with the new token.
 
 The installer captures these optional environment settings at setup time. The server accepts the same keys in a UTF-8 file passed via `--service-config ABSOLUTE_PATH`, one literal `KEY=value` per line, without quoting or variable expansion.
 

@@ -2,21 +2,28 @@
 
 ## Windows background instances
 
-The [Windows installer](../README.md#windows-x64) adds `onesvd` to the installer shell and your user PATH. If a terminal opened earlier cannot find it, open a new terminal from the Start menu or use `& "$env:LOCALAPPDATA\OneSVD\bin\onesvd.exe" status`.
+The [Windows installer](../README.md#windows-x64) starts an automatic Windows service whether you build from source or use `-Release`. For installation, upgrades and removal, run 64-bit PowerShell **as Administrator** under the same account that owns the instance. Choose a dedicated local folder available at boot. Append `-Dir 'D:\My files' -Port 7778` to install another folder on a different port.
 
-Run `onesvd list` to find a folder's port. To switch folder on that port, stop the instance and start it with an existing folder. Use `.` to watch your current directory.
+The installer adds `onesvd` to the current shell and your user PATH. Open a new terminal from the Start menu if an older one cannot find it, or run `& "$env:ProgramFiles\OneSVD\bin\onesvd.exe" status`. Use a normal PowerShell window under the installing account for these commands. Check `onesvd list` for the port and wait for transfers to finish before stopping or restarting.
 
 ```powershell
-onesvd stop --port 7777
-onesvd start --port 7777 -- "D:\My files"
+onesvd list
 onesvd status --port 7777
+onesvd logs --port 7777
+onesvd restart --port 7777
+onesvd stop --port 7777
+onesvd start --port 7777
 ```
 
-The CLI saves the folder, port and configured access digests under `%LOCALAPPDATA%\OneSVD\instances`. Reusing the same folder and port keeps its access settings. Set a token again when switching folders. For other options supplied through environment variables, set them in the shell that starts or restarts the instance.
+Closing the terminal or signing out leaves the service running. Even if you stop it manually, Windows starts it at the next boot. To stop it and remove automatic startup, run `onesvd remove-service --port 7777` as Administrator. This retains your files. See [Windows services](SERVICE.md#windows) for the service account, storage paths and upgrade instructions.
 
-Run the latest installer to upgrade the CLI, then use `onesvd restart --port 7777` to load the new server for that port. A repeat install leaves a running process alone. Use `-Rebuild` to force compilation, `-NoPathUpdate` to skip the permanent PATH change or `-Binary 'C:\Tools\onesvd-rust.exe'` to install a trusted local build offline. Use `onesvd --version` to check the installed CLI.
+Use `-Rebuild` to force compilation, `-NoPathUpdate` to skip the permanent PATH change or `-Binary 'C:\Tools\onesvd-rust.exe'` to install a trusted local build offline. Use `onesvd --version` to check the installed CLI.
 
-The CLI manages only the local background servers it starts. Use `onesvd serve .` to run in the foreground until Ctrl+C. For scheduled tasks or a LAN server, see [automatic startup](SERVICE.md) and [LAN setup](#use-a-trusted-lan).
+### Run only during your Windows session
+
+Append `-SessionOnly` to either Windows quickstart in a regular PowerShell window. This installs a per-user executable in `%LOCALAPPDATA%\OneSVD\bin`. It keeps running when you close PowerShell and ends at sign-out or shutdown. Run `onesvd start --port 7777` after signing in again. Pick a port and folder unused by any Windows service or scheduled task.
+
+Session settings live under `%LOCALAPPDATA%\OneSVD\instances`. Reusing the same folder and port keeps its access settings. To change the session folder, stop it and run `onesvd start --port 7777 -- "D:\My files"`. Set a token again when switching folders. You can also run `onesvd serve .` in the foreground until Ctrl+C.
 
 ## Using the explorer
 
@@ -47,7 +54,7 @@ Keep the tab open for continuous sending. Phones can suspend background tabs. If
 
 OneSVD reserves the remaining bytes of accepted resumable uploads so parallel transfers cannot claim the same available space. A request that would exceed the limit gets HTTP 507. `GET /api/storage` reports physical availability, staged bytes, reservations and the effective free space for uploads. Other applications can still consume disk space during a transfer.
 
-Set these environment variables before starting the Rust server.
+For a foreground or session-only process, set these environment variables before starting the Rust server. For a Windows service, set them before running the installer. Rerun the installer with updated values to change them. The service saves them per port and does not inherit your interactive PowerShell environment on restart.
 
 | Variable | Default | Effect |
 | --- | ---: | --- |
@@ -60,12 +67,12 @@ Cleanup runs on startup and periodically while serving. Partials from older vers
 
 ## Use a trusted LAN
 
-Choose the computer's Wi-Fi or Ethernet IPv4 address and the subnet that should have access. Replace the example values below with yours. The following PowerShell 7 example prompts for a token, so the command history contains no secret.
+The Windows quickstart service listens on loopback. For a separate foreground LAN server, choose a folder and port unused by other instances. Replace the address and subnet below with the computer's Wi-Fi or Ethernet IPv4 address and the network that should have access. The following PowerShell 7 example prompts for a token, so the command history contains no secret.
 
 ```powershell
 $env:ONESVD_TOKEN = Read-Host "Access token" -MaskInput
 try {
-  .\onesvd-rust.exe serve --host 192.168.1.10 --allow 192.168.1.0/24 --port 7777 "$HOME\OneSVD-Vault"
+  .\onesvd-rust.exe serve --host 192.168.1.10 --allow 192.168.1.0/24 --port 7778 "$HOME\OneSVD-Vault"
 } finally {
   Remove-Item Env:ONESVD_TOKEN
 }
@@ -90,11 +97,11 @@ onesvd-rust serve [--verify] [--host IPv4] [--allow CIDR] [--port 7777] [--jobs 
 
 ## Persistent hashes in Rust
 
-The Rust server saves SHA-256 hashes automatically. The first scan reads every file. After a server or computer restart, start OneSVD again with the same account and vault path. It walks the folders, checks file metadata and rebuilds the directory hashes. It reuses a saved file hash only when the relative path, size, modification time, filesystem identity and change time match. New, renamed or changed files are read again. Deleted files disappear from the tree and index. The watcher saves updates as scans finish, so a clean shutdown is unnecessary.
+The Rust server saves SHA-256 hashes automatically. The first scan reads every file. On restart, OneSVD walks the folders, checks file metadata and rebuilds the directory hashes. It reuses a saved file hash only when the relative path, size, modification time, filesystem identity and change time match. New, renamed or changed files are read again. Deleted files disappear from the tree and index. The watcher saves updates as scans finish, so a clean shutdown is unnecessary.
 
 The **Startup scan** link in the **•••** menu opens `/api/cache`. It shows how many files were reused or hashed, how many bytes were hashed and how long the first scan took. The endpoint uses the same access controls as the tree. The counts describe startup only.
 
-To use the same cache from PowerShell, run the first command. To read every file and refresh the cache, run the second.
+For a Windows service, choose **Verify now** in the integrity panel to refresh its cache. The PowerShell commands below use the interactive user's cache. The first reuses saved hashes and the second reads every file.
 
 ```powershell
 .\onesvd-rust.exe hash --cached --json "$HOME\OneSVD-Vault"
@@ -103,7 +110,7 @@ To use the same cache from PowerShell, run the first command. To read every file
 
 Both commands include `hashed_files`, `reused_files` and `hashed_bytes` in the JSON output. For a full check when starting the server, use `serve --verify`. Use verification whenever you need assurance about file contents independent of filesystem metadata. Plain `hash` bypasses the cache completely.
 
-The executable includes SQLite. Each vault gets a separate database containing relative file paths, metadata and hashes under `%LOCALAPPDATA%\OneSVD\cache` on Windows or `$XDG_CACHE_HOME/OneSVD/cache` (default `~/.cache/OneSVD/cache`) on Linux. Set `ONESVD_CACHE_DIR` to an absolute, private directory outside the vault to override the location. If the cache is missing or unusable, OneSVD reads the files again. Files without reliable identity information are rehashed on startup. Removing a cache while OneSVD is stopped leaves the vault untouched.
+The executable includes SQLite. Each vault gets a separate database containing relative file paths, metadata and hashes. Windows service data lives under `%ProgramFiles%\OneSVD\services\<port>\data`. Interactive runs use `%LOCALAPPDATA%\OneSVD\cache` on Windows or `$XDG_CACHE_HOME/OneSVD/cache` (default `~/.cache/OneSVD/cache`) on Linux. To override the interactive cache location, set `ONESVD_CACHE_DIR` to an absolute, private directory outside the vault. If the cache is missing or unusable, OneSVD reads the files again. Files without reliable identity information are rehashed on startup. Removing a cache while OneSVD is stopped leaves the vault untouched.
 
 ## Integrity and hash history
 
@@ -121,7 +128,7 @@ The integrity report includes the absolute watched folder path for users with ac
 
 ## Local access and storage
 
-Set `ONESVD_TOKEN` before starting to require sign-in. Rust exchanges the form token for an HttpOnly session cookie. Sessions live in memory and end on sign-out, expiry or restart.
+Append `-PromptToken` to the Windows installer command or set `ONESVD_TOKEN` before starting a foreground server to require sign-in. Rust exchanges the form token for an HttpOnly session cookie. Sessions live in memory and end on sign-out, expiry or restart.
 
 ### Lock web changes
 
@@ -129,8 +136,8 @@ Set the upload password **before sharing access**. Anyone who can write to an un
 
 Tap the padlock and enter the upload password to unlock this browser session. Tabs sharing that session unlock together, including after a page refresh. Other sessions stay locked. Choose **+ → Lock web changes** again to relock this session. In-progress browser uploads pause and can resume after unlocking. Non-JavaScript forms ask for the password with each write.
 
-The Rust server stores a salted Argon2id verifier in `.onesvd-lock-<vault ID>` beside the vault, outside the shared tree. The lock survives restarts and clearing the hash cache. Keep the verifier with the vault and recheck the lock if its path changes. For a host-managed password, set `ONESVD_UPLOAD_LOCK` to the SHA-256 hex digest of the UTF-8 password before starting. That setting takes precedence over the saved verifier. The web interface cannot replace an existing password. The LAN connection still uses plain HTTP.
+The Rust server stores a salted Argon2id verifier outside the shared tree. On Windows, new locks use `.onesvd-uploads-<vault ID>\web.lock` when the staging directory exists. Older Windows locks and Linux locks use `.onesvd-lock-<vault ID>` beside the vault. The lock survives restarts and clearing the hash cache. Keep the verifier with the vault and recheck the lock if its path changes. For a host-managed password, set `ONESVD_UPLOAD_LOCK` to the SHA-256 hex digest of the UTF-8 password before installation or foreground startup. That setting takes precedence over the saved verifier. The web interface cannot replace an existing password. The LAN connection still uses plain HTTP.
 
 Use a writable parent folder for the vault. Resumable uploads use a hidden sibling staging directory specific to the implementation. Resume with the same program and vault. Allow space for temporary ZIP files when downloading folders.
 
-Running the executable leaves system startup settings unchanged. See [background services](SERVICE.md) for optional startup configuration.
+Running `serve` directly leaves system startup settings unchanged. See [background services](SERVICE.md) for automatic startup options.

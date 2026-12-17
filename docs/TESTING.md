@@ -33,7 +33,18 @@ python tests/test-install.py --powershell powershell.exe
 
 On both platforms a temporary loopback server provides the script and executable. The tests reject a corrupt download, then check successful installation, cache reuse, port conflicts, folder selection and live file changes. By default, the test substitutes the local executable's checksum in a temporary script. Pass `--release` to require the checksum pinned in the actual installer.
 
-Windows tests exercise both `-Release` and `-Binary` with `-NoPathUpdate` in an isolated profile. They check that the server survives shell exit, the CLI manages it and the access token persists across restarts. The public source build is a separate release check.
+Run the Windows checks in a regular, non-elevated shell. They verify that the default source and `-Release` commands reject a non-administrator before downloading or registering a service. This check is skipped in an elevated shell. The remaining installer tests exercise `-Release` and `-Binary` with `-SessionOnly -NoPathUpdate` in an isolated profile. They check that the server survives shell exit, the CLI manages it and the access token persists across restarts. The public source build is a separate release check.
+
+### Opt-in Windows service test
+
+[tests/test-service.ps1](../tests/test-service.ps1) installs a real, automatically started service. Use a disposable Windows x64 VM with no OneSVD installation, saved settings or `ONESVD_*` environment variables. Run 64-bit PowerShell **as Administrator** from the repository root. Use a dedicated empty local folder and a free port.
+
+```powershell
+New-Item -ItemType Directory -Path 'C:\OneSVD-Test'
+.\tests\test-service.ps1 -RunServiceTest -Binary .\target\release\onesvd-rust.exe -Dir 'C:\OneSVD-Test' -Port 50777
+```
+
+The test checks the startup type, service account, executable paths, watched folder, API health, repeat installation and CLI restart, stop and start. It unregisters its test service and checks that registration is gone. Installed files and settings remain. Revert the VM to clean up. The test checks the automatic startup setting without rebooting the machine.
 
 ## Optional browser regression tests
 
@@ -57,4 +68,6 @@ Update the installer pins in a separate commit after building the release. Name 
 
 In `install.ps1`, set `$sourceCommit` to the full tagged commit and `$sourceHash` to the SHA-256 of a UTF-8 manifest of `Cargo.toml`, `Cargo.lock`, `build.rs` and every file under `src/`. Use the files from the GitHub ZIP for that commit, since Git expands the commit marker in `build.rs` during export. Sort by relative path in ordinal order with forward slashes. Each line contains the lowercase SHA-256, two spaces, the path and a single LF, including the final line.
 
-After publication, run each README command from a dedicated test folder. On Windows, verify that `-Release` installs the published EXE and the source command compiles the tagged source. Close PowerShell and use `onesvd status` and `onesvd logs` from a new terminal. Confirm the watched path in **Integrity & hash history**, check that a repeat run keeps the same PID, then test `onesvd restart`, `onesvd stop` and `onesvd start`.
+After publication, run the Linux README command from a dedicated test folder. For a Windows check without service registration, append `-SessionOnly` to each quickstart. Verify that `-Release` installs the published EXE and the source command compiles the tagged source.
+
+For an optional end-to-end Windows service check, use a disposable VM as above. Run each unmodified quickstart from a dedicated test folder in elevated 64-bit PowerShell. Close the installer shell. Under the same account, run `onesvd status` and `onesvd logs` in a regular terminal. Confirm the watched path in **Integrity & hash history**. Repeat the same install and verify the PID stays the same. Test `onesvd restart`, `onesvd stop` and `onesvd start`. After a planned VM reboot, verify the service started automatically without a manual start. Finish with `onesvd remove-service --port 7777` as Administrator.

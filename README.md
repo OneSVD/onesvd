@@ -2,19 +2,23 @@
 
 OneSVD watches a folder and gives you a live file browser and a SHA-256 Merkle tree. A single Rust executable handles file access, hashing, uploads and the web interface on Windows and Linux.
 
-[Install](#install-and-run) · [Releases](https://github.com/OneSVD/onesvd/releases) · [Benchmarks](benchmarks/README.md) · [User guide](docs/GUIDE.md) · [Apache 2.0](LICENSE)
+[Install](#install-and-run) Â· [Releases](https://github.com/OneSVD/onesvd/releases) Â· [Benchmarks](benchmarks/README.md) Â· [User guide](docs/GUIDE.md) Â· [Apache 2.0](LICENSE)
 
 ## Install and run
 
-Open a terminal **in the folder you want to watch**. Choose a dedicated data folder because the browser can upload, move and delete real files. The installer stores the executable separately under your user profile.
+Choose a dedicated data folder because the browser can upload, move and delete real files. Both installers keep the executable outside the watched folder.
 
 ### Windows x64
 
-**Paste one command** into Windows PowerShell 5.1 or PowerShell 7. Both options start OneSVD in the background and add `onesvd` to your user PATH.
+Both commands install and start a **Windows service**. Windows starts it automatically at boot, before anyone signs in. It keeps running when you close PowerShell or sign out.
+
+1. Open 64-bit Windows PowerShell 5.1 or PowerShell 7 with **Run as administrator**. Use the same Windows account that owns any existing instance.
+2. Run `Set-Location -LiteralPath 'D:\My files'` with your own local folder. An elevated terminal may open in `System32`. Check the path with `Get-Location` before installing.
+3. Paste **one** of the commands below. To run only for your current sign-in, use a normal PowerShell window and append `-SessionOnly` instead.
 
 #### Download and run the released EXE
 
-For the quickest start, the installer downloads the [Windows x64 executable](https://github.com/OneSVD/onesvd/releases/download/v0.1.3/onesvd-rust-windows-x64.exe) from GitHub Releases and checks its SHA-256 before running it. No compiler required.
+For the quickest start, the installer downloads the [Windows x64 executable](https://github.com/OneSVD/onesvd/releases/download/v0.1.4/onesvd-rust-windows-x64.exe) from GitHub Releases and checks its SHA-256 before running it. No compiler required.
 
 ```powershell
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OneSVD/onesvd/main/install.ps1'))) -Release
@@ -22,7 +26,7 @@ For the quickest start, the installer downloads the [Windows x64 executable](htt
 
 #### Build from source and run
 
-The installer downloads the [tagged source](https://github.com/OneSVD/onesvd/tree/v0.1.3), verifies the build inputs and runs `cargo build --release --locked`. It removes the temporary Rust and C compilers after the build. Allow a few minutes on the first run.
+The installer downloads the [tagged source](https://github.com/OneSVD/onesvd/tree/v0.1.4), verifies the build inputs and runs `cargo build --release --locked`. It removes the temporary Rust and C compilers after the build. Allow a few minutes on the first run.
 
 ```powershell
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OneSVD/onesvd/main/install.ps1')))
@@ -30,15 +34,15 @@ The installer downloads the [tagged source](https://github.com/OneSVD/onesvd/tre
 
 #### After either command
 
-Open [http://127.0.0.1:7777/](http://127.0.0.1:7777/) or the address PowerShell prints. **You can close the terminal.** Run `onesvd status` from any folder to check the server.
+Open [http://127.0.0.1:7777/](http://127.0.0.1:7777/) or the address PowerShell prints. The installer adds `onesvd` to your user PATH. Run `onesvd status` from any folder to check the server.
 
 - Append `-Dir 'D:\My files' -Port 7778` to either line to watch another existing folder on a different port.
-- Append `-PromptToken` to set an access token. The default skips the prompt. To protect a running instance, stop it first and rerun the command with `-PromptToken`.
-- The [PowerShell installer](install.ps1) saves `onesvd.exe` in `%LOCALAPPDATA%\OneSVD\bin`. Repeating the same command reuses the verified executable and running instance. After upgrading or switching builds, run `onesvd restart` and refresh the page to see the new commit.
+- Append `-PromptToken` to set an access token at a hidden prompt. The default skips the prompt.
+- The [PowerShell installer](install.ps1) puts the service CLI in `%ProgramFiles%\OneSVD\bin`. Repeating the same command with an unchanged build and settings keeps the running instance.
 
 ### Manage OneSVD on Windows
 
-Run these from any folder in PowerShell. Each command targets the most recently started instance unless you specify `--port`.
+Use a regular PowerShell window under the installing account for everyday commands. Add `--port 7777` to select a specific instance.
 
 | Command | What it does |
 | --- | --- |
@@ -48,13 +52,13 @@ Run these from any folder in PowerShell. Each command targets the most recently 
 | `onesvd stop` | Stop the server and keep its settings |
 | `onesvd start` | Start the saved folder again |
 | `onesvd restart` | Restart the server with the installed build |
-| `onesvd start --port 7778 -- "D:\My files"` | Start a second folder on another port |
+| `onesvd remove-service --port 7777` | Stop and unregister this service, retaining files. Requires Administrator |
 
-After signing out or rebooting, run `onesvd start` or [configure automatic startup](docs/SERVICE.md). See the [Windows guide](docs/GUIDE.md#windows-background-instances) for upgrades and changing folders.
+`onesvd stop` leaves automatic startup enabled. See [Windows services](docs/SERVICE.md#windows) for installation, upgrades and removal, or the [Windows guide](docs/GUIDE.md#windows-background-instances) for session-only instances.
 
 ### Ubuntu x64
 
-Run this command in a shell with curl and flock. The Linux build was tested on Ubuntu 24.04.
+Open a terminal in the folder you want to watch. Run this command in a shell with curl and flock. The Linux build was tested on Ubuntu 24.04.
 
 ```sh
 curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/OneSVD/onesvd/main/install.sh | sh
@@ -64,11 +68,11 @@ The shell installer verifies the SHA-256 of the Linux release binary and runs it
 
 ### Open the explorer
 
-Open [http://127.0.0.1:7777/](http://127.0.0.1:7777/) or the address printed in the terminal. Create a file in the folder and watch it appear. Select the shield in the bottom bar to see the exact watched path and verification history. The bottom-right corner shows the running server’s short Git commit. Open **•••** to view that commit on GitHub, including on mobile.
+Open [http://127.0.0.1:7777/](http://127.0.0.1:7777/) or the address printed in the terminal. Create a file in the folder and watch it appear. Select the shield in the bottom bar to see the exact watched path and verification history. The bottom-right corner shows the running serverâ€™s short Git commit. Open **â€¢â€¢â€¢** to view that commit on GitHub, including on mobile.
 
-All quickstarts listen only on this computer. Other local users can access the server unless you set an access token. The installers leave startup settings and firewall rules unchanged. OneSVD reuses saved hashes for unchanged files after a restart.
+All quickstarts listen only on this computer. Other local users can access the server unless you set an access token. The installers leave firewall rules unchanged. OneSVD reuses saved hashes for unchanged files after a restart.
 
-You can also [download the executable and checksums](https://github.com/OneSVD/onesvd/releases/tag/v0.1.3). Keep the executable outside the watched folder. On Linux, make it executable with `chmod +x onesvd-rust-linux-x64`. Run it with `serve` followed by the folder path. On Windows the installer provides the same commands under `onesvd`. The examples below use the Cargo build name `onesvd-rust` or `onesvd-rust.exe`.
+You can also [download the executable and checksums](https://github.com/OneSVD/onesvd/releases/tag/v0.1.4). Keep the executable outside the watched folder. On Linux, make it executable with `chmod +x onesvd-rust-linux-x64`. Run it with `serve` followed by the folder path. On Windows the installer provides the same commands under `onesvd`. The examples below use the Cargo build name `onesvd-rust` or `onesvd-rust.exe`.
 
 ## Using OneSVD
 
@@ -78,7 +82,7 @@ You can also [download the executable and checksums](https://github.com/OneSVD/o
 | Protect changes with a separate password | [Lock web changes](docs/GUIDE.md#lock-web-changes) |
 | Use a phone on your local network | [Trusted LAN setup](docs/GUIDE.md#use-a-trusted-lan) |
 | Change how often OneSVD rereads files | [Integrity checks](docs/GUIDE.md#integrity-and-hash-history) |
-| Run at startup with Task Scheduler or systemd | [Background services](docs/SERVICE.md) |
+| Manage Windows services, optional scheduled tasks or systemd | [Background services](docs/SERVICE.md) |
 | Compare hashing speeds and see the raw measurements | [Benchmark results](benchmarks/README.md) |
 
 ## Hash a folder
