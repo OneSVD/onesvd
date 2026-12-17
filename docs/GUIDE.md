@@ -4,6 +4,8 @@
 
 The [Windows installer](../README.md#windows-x64) starts an automatic Windows service whether you build from source or use `-Release`. For installation, upgrades and removal, run 64-bit PowerShell **as Administrator** under the same account that owns the instance. Choose a dedicated local folder available at boot. Append `-Dir 'D:\My files' -Port 7778` to install another folder on a different port.
 
+The default address is [http://127.0.0.1:7777/](http://127.0.0.1:7777/), available only on this PC. To open the same vault on a phone or another computer, see [Use a trusted LAN](#use-a-trusted-lan).
+
 The installer adds `onesvd` to the current shell and your user PATH. Open a new terminal from the Start menu if an older one cannot find it, or run `& "$env:ProgramFiles\OneSVD\bin\onesvd.exe" status`. Use a normal PowerShell window under the installing account for these commands. Check `onesvd list` for the port and wait for transfers to finish before stopping or restarting.
 
 ```powershell
@@ -21,7 +23,7 @@ Use `-Rebuild` to force compilation, `-NoPathUpdate` to skip the permanent PATH 
 
 ### Run only during your Windows session
 
-Append `-SessionOnly` to either Windows quickstart in a regular PowerShell window. This installs a per-user executable in `%LOCALAPPDATA%\OneSVD\bin`. It keeps running when you close PowerShell and ends at sign-out or shutdown. Run `onesvd start --port 7777` after signing in again. Pick a port and folder unused by any Windows service or scheduled task.
+Append `-SessionOnly` to either [local Windows quickstart](../README.md#use-only-on-this-computer) in a regular PowerShell window. This installs a per-user executable in `%LOCALAPPDATA%\OneSVD\bin`. It keeps running when you close PowerShell and ends at sign-out or shutdown. Run `onesvd start --port 7777` after signing in again. Pick a port and folder unused by any Windows service or scheduled task.
 
 Session settings live under `%LOCALAPPDATA%\OneSVD\instances`. Reusing the same folder and port keeps its access settings. To change the session folder, stop it and run `onesvd start --port 7777 -- "D:\My files"`. Set a token again when switching folders. You can also run `onesvd serve .` in the foreground until Ctrl+C.
 
@@ -67,7 +69,23 @@ Cleanup runs on startup and periodically while serving. Partials from older vers
 
 ## Use a trusted LAN
 
-The Windows quickstart service listens on loopback. For a separate foreground LAN server, choose a folder and port unused by other instances. Replace the address and subnet below with the computer's Wi-Fi or Ethernet IPv4 address and the network that should have access. The following PowerShell 7 example prompts for a token, so the command history contains no secret.
+OneSVD uses plain HTTP. Anyone who can observe the traffic can read credentials and files. Enable LAN access only on a network you trust. Set a separate [web changes password](#lock-web-changes) before sharing the access token if you want to limit who can edit the vault.
+
+### Windows service
+
+1. Connect the PC to your trusted Wi-Fi or Ethernet network. In an elevated 64-bit PowerShell window, open the folder to share.
+2. Run one of the [Windows LAN quickstarts](../README.md#share-on-a-trusted-lan). Both the released EXE and the source build accept `-LAN -PromptToken`. Enter a strong access token at the hidden prompt.
+3. Run `onesvd status --port 7777`. On the other device, open the **LAN** URL it reports and sign in with that token. On the server PC, you can still use `http://127.0.0.1:7777/` with the same token.
+
+If the installer finds multiple networks, add `-Subnet '192.168.1.0/24'`, replacing the example with the exact network and prefix you want. If the PC gets a new IP on that subnet, check `onesvd status --port 7777` again for the new URL.
+
+On later installs for the same folder and port, keep `-LAN` and omit `-PromptToken` to reuse the saved token. If none is saved, the installer asks you to rerun with `-PromptToken`. LAN access requires a Windows service, so omit `-SessionOnly`.
+
+To return to local access, run a [local quickstart](../README.md#use-only-on-this-computer) for the same folder and port without `-LAN` or `-Subnet`. This removes the [OneSVD firewall rule](SERVICE.md#lan-access-and-windows-firewall) and keeps the token.
+
+### Foreground server
+
+For a separate foreground LAN server, choose a folder and port unused by other instances. Replace the address and subnet below with the computer's Wi-Fi or Ethernet IPv4 address and the network that should have access. The following PowerShell 7 example prompts for a token, so the command history contains no secret.
 
 ```powershell
 $env:ONESVD_TOKEN = Read-Host "Access token" -MaskInput
@@ -78,7 +96,7 @@ try {
 }
 ```
 
-Open the printed HTTP address from an allowed device and enter that token. LAN mode requires a specific interface IP, an allowed IPv4 network and a nonempty token. The host firewall must allow TCP on the chosen port. The server uses plain HTTP. Keep it on a trusted network, as traffic including credentials is unencrypted.
+Open the printed HTTP address from an allowed device and enter that token. A foreground LAN server requires a specific interface IP, an allowed IPv4 network and a nonempty token. It leaves firewall settings unchanged. The host firewall must allow TCP on the chosen port.
 
 ## Commands
 

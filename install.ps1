@@ -3,6 +3,8 @@
 param(
     [Alias('Vault')][ValidateNotNullOrEmpty()][string]$Dir = '.',
     [ValidateRange(1,65535)][int]$Port = 7777,
+    [switch]$LAN,
+    [ValidateNotNullOrEmpty()][string]$Subnet,
     [switch]$PromptToken,
     [switch]$SessionOnly,
     [switch]$NoPathUpdate,
@@ -12,10 +14,10 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$version = '0.1.4'
-$sourceCommit = 'f8631c238053cab596cec8ecd57c3fb486517e08'
-$releaseHash = '92e7a056ed6e098b62849d0b102d9c410cab8dec36038613ffd75001fe580fc8'
-$sourceHash = 'ffb63f4a49bcf52b203b059b01fa6e98915a338b756eeeec8a2e0e690e8cf1e5'
+$version = '0.1.5'
+$sourceCommit = '708baadd8b2bdd8d38ac1046a6dfa8c6fcd1ddff'
+$releaseHash = '94f81c7a5810779f411c5f78e66af238fc078d9e7fc52cc2d879612bd3546bd5'
+$sourceHash = '59f74a65171ffc2b24df68a65902817974f3df208a6362ae26215d0eb842c46d'
 
 function Get-OneSvdHash($InputData) {
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -99,6 +101,77 @@ function Build-OneSvd([string]$Work, [string]$Source) {
     }
 }
 
+function Get-OneSvdLanSubnet([string]$Subnet) {
+    $requested = ConvertTo-OneSvdPrivateNetwork $Subnet
+    if ($Subnet -and !$requested) {
+        throw 'Use -Subnet with an RFC 1918 IPv4 network and prefix /8 to /30, for example 192.168.1.0/24.'
+    }
+    try {
+        # IANA interface types 6 and 71 are Ethernet and Wi-Fi. Exclude VPNs
+        # and host-only virtual switches even if they have a private address.
+        $active = @(Get-NetAdapter -Physical -ErrorAction Stop |
+            Where-Object { $_.Status -eq 'Up' -and $_.InterfaceType -in 6,71 } |
+            Select-Object -ExpandProperty InterfaceIndex)
+        if (!$requested) {
+            $routed = @(Get-NetRoute -AddressFamily IPv4 -PolicyStore ActiveStore -ErrorAction Stop |
+                Where-Object { $_.DestinationPrefix -eq '0.0.0.0/0' -and $_.NextHop -ne '0.0.0.0' -and $_.State -ne 'Dead' } |
+                Select-Object -ExpandProperty InterfaceIndex)
+        }
+        $addresses = Get-NetIPAddress -AddressFamily IPv4 -PolicyStore ActiveStore -ErrorAction Stop
+        $candidates = @(foreach ($address in $addresses) {
+            if ($address.InterfaceIndex -notin $active -or $address.AddressState -ne 'Preferred' -or $address.SkipAsSource) { continue }
+            $network = ConvertTo-OneSvdPrivateNetwork "$($address.IPAddress)/$($address.PrefixLength)" -InterfaceAddress
+            if ($network) { [pscustomobject]@{ Network = $network; Index = $address.InterfaceIndex } }
+        })
+    } catch {
+        throw "Cannot inspect active Windows LAN adapters. Check the NetAdapter and NetTCPIP modules. $($_.Exception.Message)"
+    }
+    if (!$requested) {
+        $networks = @($candidates | Where-Object { $_.Index -in $routed } | Select-Object -ExpandProperty Network | Sort-Object -Unique)
+        if (!$networks.Count) {
+            throw 'No routed private IPv4 LAN found. Connect Ethernet or Wi-Fi, or specify an active local network with -Subnet.'
+        }
+        if ($networks.Count -gt 1) {
+            throw "Multiple active LANs found. Choose one with -Subnet ($($networks -join ', '))."
+        }
+        $requested = $networks[0]
+    }
+    # The service binds one address. A second matching address can be on an
+    # adapter without a default route and still make the selection ambiguous.
+    $selected = @($candidates | Where-Object { $_.Network -eq $requested })
+    if (!$selected.Count) {
+        throw "No active physical Ethernet or Wi-Fi adapter matches $requested. Check the address and exact prefix length."
+    }
+    if ($selected.Count -gt 1) {
+        throw "Multiple active addresses match $requested. Leave only one active address on that network."
+    }
+    return $requested
+}
+
+# Return only networks wholly within 10/8, 172.16/12 or 192.168/16. Accept
+# host/prefix input but never let a wider prefix include public addresses.
+function ConvertTo-OneSvdPrivateNetwork([string]$Subnet, [switch]$InterfaceAddress) {
+    if ($Subnet -notmatch '^([0-9]+(?:\.[0-9]+){3})/([89]|[12][0-9]|30)\z') { return }
+    $ip = $null
+    if (![Net.IPAddress]::TryParse($Matches[1], [ref]$ip) -or $ip.ToString() -ne $Matches[1]) { return }
+    $bytes = $ip.GetAddressBytes()
+    $prefix = [int]$Matches[2]
+    if (!($bytes[0] -eq 10 -or
+        ($bytes[0] -eq 172 -and $bytes[1] -in 16..31 -and $prefix -ge 12) -or
+        ($bytes[0] -eq 192 -and $bytes[1] -eq 168 -and $prefix -ge 16))) { return }
+    $isNetwork = $isBroadcast = $true
+    for ($i = 0; $i -lt 4; $i++) {
+        $bits = [Math]::Min(8, [Math]::Max(0, $prefix - 8 * $i))
+        $hostMask = 255 -shr $bits
+        $hostBits = $bytes[$i] -band $hostMask
+        if ($hostBits -ne 0) { $isNetwork = $false }
+        if ($hostBits -ne $hostMask) { $isBroadcast = $false }
+        $bytes[$i] -= $hostBits
+    }
+    if ($InterfaceAddress -and ($isNetwork -or $isBroadcast)) { return }
+    return "$($bytes -join '.')/$prefix"
+}
+
 function Test-OneSvdPath([string]$Location) {
     for ($path = $Location; $path; $path = [IO.Path]::GetDirectoryName($path)) {
         if ((Test-Path -LiteralPath $path) -and
@@ -108,6 +181,8 @@ function Test-OneSvdPath([string]$Location) {
     }
 }
 
+if ($SessionOnly -and $LAN) { throw 'Use -LAN with a Windows service. Remove -SessionOnly.' }
+if ($Subnet -and !$LAN) { throw 'Use -Subnet together with -LAN.' }
 if (!$SessionOnly) {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = [Security.Principal.WindowsPrincipal]::new($identity)
@@ -142,6 +217,10 @@ $receipt = Join-Path $base 'install.txt'
 Test-OneSvdPath $vault
 Test-OneSvdPath $exe
 Test-OneSvdPath $receipt
+if ($LAN) {
+    $lanNetwork = Get-OneSvdLanSubnet -Subnet $Subnet
+    Write-Host "Selected $lanNetwork for LAN access. Use only on a trusted network. OneSVD uses plain HTTP."
+}
 if ($Release) {
     if ($Binary -or $Rebuild) { throw 'Use -Release on its own without -Binary or -Rebuild.' }
     $id = "release-$version"
@@ -232,6 +311,8 @@ try {
         }
         if ($SessionOnly) {
             & $exe start --port $Port -- $vault
+        } elseif ($LAN) {
+            & $exe install-service --port $Port --lan-subnet $lanNetwork -- $vault
         } else {
             & $exe install-service --port $Port -- $vault
         }

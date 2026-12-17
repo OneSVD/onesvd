@@ -8,7 +8,7 @@ The [Windows quickstart](../README.md#windows-x64) installs an automatic Windows
 
 Use **Run as administrator** with 64-bit PowerShell under the account that owns the instance. Choose an existing local folder available before sign-in, outside Windows and Program Files. Avoid mapped drives, cloud placeholders, junctions, symbolic links and encrypted files that need your user profile. Check `Get-Location` or specify the folder explicitly with `-Dir 'D:\My files'`.
 
-Run either [quickstart command](../README.md#windows-x64). Building from source and downloading with `-Release` both register and start `OneSVD-<port>` with the Windows Service Control Manager. The default port is 7777. Append `-Port 7778` for another vault or `-PromptToken` to set an access token. The service listens on `127.0.0.1` and uses four file readers. Use `-SessionOnly` in a regular PowerShell window for a [per-user process](GUIDE.md#run-only-during-your-windows-session) that ends at sign-out.
+Choose a [Windows quickstart](../README.md#windows-x64). Building from source and downloading with `-Release` both register and start `OneSVD-<port>` with the Windows Service Control Manager. The default port is 7777. Append `-Port 7778` for another vault or `-PromptToken` to set an access token. By default, the service listens only on `127.0.0.1` and uses four file readers. To share the vault on a [trusted LAN](#lan-access-and-windows-firewall), use `-LAN -PromptToken`. Use `-SessionOnly` in a regular PowerShell window for a [per-user process](GUIDE.md#run-only-during-your-windows-session) that ends at sign-out.
 
 Close the installer shell. As the same user in an ordinary PowerShell window, check the running instance and Windows startup setting.
 
@@ -21,6 +21,28 @@ Get-Service -Name OneSVD-7777 | Select-Object Name,Status,StartType
 
 Expect `Running` and `Automatic`. Open [the explorer](http://127.0.0.1:7777/) and check **Watched folder** in **Integrity & hash history**. Windows starts the service before sign-in on subsequent boots. The account that installed it can run `onesvd stop --port 7777`, `onesvd start --port 7777` and `onesvd restart --port 7777` without elevation. Stopping the service leaves automatic startup enabled.
 
+### LAN access and Windows Firewall
+
+Starting with v0.1.5, the Windows service supports [LAN access](GUIDE.md#use-a-trusted-lan). The service keeps its loopback listener and adds a second listener on the selected IPv4 address and the same port. Both use the same access token. `-LAN` requires a saved or supplied token. Use `-LAN -PromptToken` to set or replace it. `-SessionOnly` does not support `-LAN`.
+
+The installer looks for one private IPv4 subnet on a connected physical Ethernet or Wi-Fi adapter with a default route. The entire subnet must lie within `10.0.0.0/8`, `172.16.0.0/12` or `192.168.0.0/16`. If there are several networks or the intended adapter has no default route, add `-Subnet '192.168.1.0/24'` to `-LAN`. Use the exact network and prefix of the active adapter. Only one eligible address may match.
+
+The service saves the subnet and checks for a matching address every five seconds. If Windows starts before Wi-Fi connects, the local explorer stays available while LAN access waits. A DHCP address change within the same subnet updates the LAN listener automatically. Run `onesvd status --port 7777` for the current URL. If it reports **LAN waiting**, check the connection and `onesvd logs --port 7777`. To switch to a different subnet, rerun the installer on the new network.
+
+The installer manages an inbound Windows Firewall rule named `OneSVD-LAN-<port>`. It allows TCP only for that port's service executable and limits both local and remote addresses to the chosen subnet. The rule applies to **all Windows profiles, including Public**. Different networks can use the same subnet. Because HTTP carries credentials and files unencrypted, switch to local access before taking the PC onto an untrusted network.
+
+To inspect the rule for port 7777 in PowerShell, run the following commands.
+
+```powershell
+$rule = Get-NetFirewallRule -Name 'OneSVD-LAN-7777' -PolicyStore PersistentStore -ErrorAction Stop
+$rule | Select-Object Enabled,Direction,Action,Profile
+$rule | Get-NetFirewallApplicationFilter | Select-Object Program
+$rule | Get-NetFirewallPortFilter | Select-Object Protocol,LocalPort
+$rule | Get-NetFirewallAddressFilter | Select-Object LocalAddress,RemoteAddress
+```
+
+To switch back to local access, rerun the installer for the same folder and port without `-LAN` or `-Subnet`. This removes the service's firewall rule and retains the access token.
+
 ### Account and files
 
 Each port has its own virtual account, for example `NT SERVICE\OneSVD-7777`. Installation grants it permission to modify the watched folder, the adjacent upload and recycle directories, and its own data folder. The service runs independently of an interactive Windows sign-in. No Windows password is required for the service account.
@@ -29,7 +51,7 @@ Each port has its own virtual account, for example `NT SERVICE\OneSVD-7777`. Ins
 | --- | --- |
 | `bin\onesvd.exe` | Shared management CLI |
 | `services\<port>\onesvd.exe` | Server executable for this port |
-| `services\<port>\service.json` | Owner, watched folder, configured token and lock digests, and limits |
+| `services\<port>\service.json` | Owner, watched folder, optional LAN subnet, token and lock digests, and limits |
 | `services\<port>\data` | `service.log`, hash cache and integrity history |
 
 Keep `service.json` private. To change the access token, rerun the installer with `-PromptToken`. To adjust [storage and verification defaults](GUIDE.md#storage-and-cleanup), set the environment variables before rerunning it. The service keeps its cache in `data\cache`.
@@ -39,8 +61,8 @@ Keep `service.json` private. To change the access token, rerun the installer wit
 Wait for transfers to finish before making changes. Use an elevated 64-bit PowerShell window under the original account.
 
 - **Migrate a per-user instance.** Rerun the quickstart for the same folder and port without `-SessionOnly`. Installation stops a matching session process, reuses its configured access digests and copies available hash and history databases when the destination has none. Busy databases may be skipped. Remove any older scheduled task for that vault first so it cannot start a competing server at boot.
-- **Upgrade.** Rerun the latest quickstart for each folder and port. An unchanged running service keeps its process. A changed build or configuration restarts the affected service. Updating the shared CLI alone leaves the other services on their existing builds.
-- **Remove.** Run `onesvd remove-service --port 7777` to stop and unregister this service and revoke its grants on the vault and adjacent files. This retains the vault, program files, settings, logs, cache and history. You can then install the same port for a different folder. Set its access token separately.
+- **Upgrade.** Rerun the latest quickstart for each folder and port. Include `-LAN` and any explicit `-Subnet` to keep network access. An unchanged running service keeps its process. A changed build or configuration restarts the affected service. Updating the shared CLI alone leaves the other services on their existing builds.
+- **Remove.** Run `onesvd remove-service --port 7777` to stop and unregister this service, remove its LAN firewall rule and revoke its grants on the vault and adjacent files. This retains the vault, program files, settings, logs, cache and history. You can then install the same port for a different folder. Set its access token separately.
 
 ## Optional Windows scheduled tasks
 

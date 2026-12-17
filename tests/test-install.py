@@ -132,7 +132,7 @@ def check_service_requires_admin(run, shell, data):
         function Invoke-WebRequest { throw 'Unexpected download before checking privileges' }
         function Start-Process { throw 'Unexpected process launch before checking privileges' }
         $install = [scriptblock]::Create([IO.File]::ReadAllText($env:TEST_SCRIPT))
-        foreach ($options in @(@{}, @{Release=$true})) {
+        foreach ($options in @(@{}, @{Release=$true}, @{LAN=$true;PromptToken=$true}, @{Release=$true;LAN=$true;PromptToken=$true})) {
             try {
                 & $install -NoPathUpdate -Port $env:TEST_PORT @options
                 throw 'Service installation succeeded without elevation'
@@ -143,7 +143,7 @@ def check_service_requires_admin(run, shell, data):
                 throw 'Unexpected service registration or files'
             }
         }
-        Write-Output 'Passed non-admin service guard for source and release'
+        Write-Output 'Passed non-admin service guard for local and LAN source and release'
     """
     output = run(shell, "-NoProfile", "-NonInteractive", "-Command", script)
     assert "Passed non-admin" in output or "Skipped non-admin" in output, output
