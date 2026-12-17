@@ -97,6 +97,16 @@ impl IntoResponse for Error {
 }
 
 pub async fn serve(network: network::Network, root: PathBuf, shared: Shared) -> io::Result<()> {
+    serve_ready(network, root, shared, || Ok(())).await
+}
+
+// A managed launch only succeeds after binding and initializing the vault.
+pub(crate) async fn serve_ready(
+    network: network::Network,
+    root: PathBuf,
+    shared: Shared,
+    ready: impl FnOnce() -> io::Result<()>,
+) -> io::Result<()> {
     let listener = tokio::net::TcpListener::bind(network.bind).await?;
     let root = root.canonicalize()?;
     let root_id = hex::encode(&Sha256::digest(root.to_string_lossy().as_bytes())[..8]);
@@ -200,6 +210,7 @@ pub async fn serve(network: network::Network, root: PathBuf, shared: Shared) -> 
         ))
         .with_state(app);
     println!("OneSVD listening at http://{}/", listener.local_addr()?);
+    ready()?;
     axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),

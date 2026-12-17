@@ -12,7 +12,7 @@ cargo build --release --locked
 
 ## Installer checks
 
-The installer tests use Python 3.10 or later. Copy the executable you want to test to `bin` under the checkout. This lets the tests exercise both the local installer and a simulated release download. Use a freshly built executable for development or the unmodified release file when checking a published digest.
+The installer tests use Python 3.10 or later. Copy the executable you want to test to `bin` under the checkout. Use a freshly built executable for development or the unmodified Linux release file when checking a published digest.
 
 **Ubuntu**
 
@@ -22,7 +22,7 @@ cp target/release/onesvd-rust bin/
 python3 tests/test-install.py
 ```
 
-**Windows PowerShell 7**
+**Windows PowerShell 5.1 and PowerShell 7**
 
 ```powershell
 New-Item -ItemType Directory -Path bin -Force
@@ -31,7 +31,9 @@ python tests/test-install.py
 python tests/test-install.py --powershell powershell.exe
 ```
 
-The test serves the installer and binary from a temporary loopback server. It checks a bad download, a missing folder, an initial install, a repeated launch, port conflicts, folder selection and a live file change. The default test substitutes the local build's checksum in a temporary script. Pass `--release` to require the checksum pinned in the actual installer.
+On Windows the tests install a local build with `-Binary` and `-NoPathUpdate` in an isolated profile. They check that the server survives the shell, the CLI manages it, and reinstalling keeps its PID and executable. The public source build is a separate release check.
+
+On Ubuntu the test serves the installer and binary from a temporary loopback server. It checks a bad download, a missing folder, an initial install, a repeated launch, port conflicts, folder selection and a live file change. The default test substitutes the local build's checksum in a temporary script. Pass `--release` to require the checksum pinned in the actual installer.
 
 ## Optional browser regression tests
 
@@ -49,4 +51,8 @@ The tests cover browsing and downloads, integrity scheduling, transfer recovery 
 
 ## Release checks
 
-Build from the same source and locked dependencies on both platforms. Name the uncompressed files `onesvd-rust-linux-x64` and `onesvd-rust-windows-x64.exe`. Generate `SHA256SUMS.txt`, update the tag and checksums in both installers, and update the tagged URLs in the README. Run the installer tests with `--release` on each platform before publishing. After publication, repeat the README commands from a disposable folder and verify the folder reported by **Integrity & hash history**.
+Build from the same source and locked dependencies on both platforms. Name the uncompressed files `onesvd-rust-linux-x64` and `onesvd-rust-windows-x64.exe`. Generate `SHA256SUMS.txt`, update the version in both installers and the README, and pin the Linux asset digest in `install.sh`. Run the Ubuntu installer test with `--release` and the Windows tests in both shells.
+
+For `install.ps1`, set `$sourceHash` to the SHA-256 of a UTF-8 manifest of the tagged `Cargo.toml`, `Cargo.lock` and every file under `src/`. Use the committed bytes. Sort by relative path in ordinal order with forward slashes. Each line contains the lowercase SHA-256, two spaces, the path and a single LF, including the final line.
+
+After publication, repeat both README commands from a dedicated test folder. On Windows, verify the first run compiles the tagged source, close PowerShell and use `onesvd status` and `onesvd logs` from a new terminal. Confirm the watched path in **Integrity & hash history**, check that a repeat run keeps the same PID, then test `onesvd restart`, `onesvd stop` and `onesvd start`.

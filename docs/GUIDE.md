@@ -1,5 +1,23 @@
 # OneSVD user guide
 
+## Windows background instances
+
+The [Windows installer](../README.md#windows-x64) adds `onesvd` to the installer shell and your user PATH. If a terminal opened earlier cannot find it, open a new terminal from the Start menu or use `& "$env:LOCALAPPDATA\OneSVD\bin\onesvd.exe" status`.
+
+Run `onesvd list` to find a folder's port. To switch folder on that port, stop the instance and start it with an existing folder. Use `.` to watch your current directory.
+
+```powershell
+onesvd stop --port 7777
+onesvd start --port 7777 -- "D:\My files"
+onesvd status --port 7777
+```
+
+The CLI saves the folder, port and configured access digests under `%LOCALAPPDATA%\OneSVD\instances`. Reusing the same folder and port keeps its access settings. Set a token again when switching folders. For other options supplied through environment variables, set them in the shell that starts or restarts the instance.
+
+Run the latest installer to upgrade the CLI, then use `onesvd restart --port 7777` to load the new server for that port. A repeat install leaves a running process alone. Use `-Rebuild` to force compilation, `-NoPathUpdate` to skip the permanent PATH change or `-Binary 'C:\Tools\onesvd-rust.exe'` to install a trusted local build offline. Use `onesvd --version` to check the installed CLI.
+
+The CLI manages only the local background servers it starts. Use `onesvd serve .` to run in the foreground until Ctrl+C. For scheduled tasks or a LAN server, see [automatic startup](SERVICE.md) and [LAN setup](#use-a-trusted-lan).
+
 ## Using the explorer
 
 - Open **Integrity & hash history** with the shield icon to see the **Watched folder** on the server. Choose **Copy** for its full path. It stays the same as you browse subfolders.

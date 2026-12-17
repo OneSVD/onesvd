@@ -1,6 +1,8 @@
 mod cache;
 mod identity;
 mod integrity;
+#[cfg(windows)]
+mod managed;
 mod service;
 mod tree;
 mod watcher;
@@ -29,6 +31,12 @@ const USAGE: &str = "OneSVD — hash or serve a local directory
   onesvd-rust up    [same options as serve] PATH
   onesvd-rust tray  [--host IPv4] [--port 7777] PATH (Windows)
 
+Windows background instances:
+  onesvd start [--port PORT] [-- PATH]
+  onesvd status | stop | restart | logs [--port PORT]
+  onesvd list
+Omit --port to manage the most recently started instance.
+
 PATH defaults to ONESVD_ROOT. Plain hash always reads all files.
 Serve and hash --cached reuse persistent file digests. --verify forces
 a full read and refreshes the cache. ONESVD_CACHE_DIR overrides the
@@ -53,7 +61,18 @@ fn parse<T: std::str::FromStr>(key: &str, value: Option<String>) -> io::Result<T
 fn run() -> io::Result<()> {
     let mut args = env::args_os().skip(1);
     let mode = args.next().unwrap_or_default();
+    #[cfg(windows)]
+    if let Some(
+        action @ ("start" | "stop" | "restart" | "status" | "logs" | "list" | "__instance"),
+    ) = mode.to_str()
+    {
+        return managed::run(action, args);
+    }
     let hash = match mode.to_str() {
+        Some("--version" | "-V") => {
+            println!("OneSVD {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
         Some("" | "--help" | "-h" | "help") => {
             println!("{USAGE}");
             return Ok(());

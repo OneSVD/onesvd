@@ -1,16 +1,18 @@
-"""Exercise the real quickstart commands on loopback, with no external downloads."""
+"""Exercise the Linux quickstart or Windows background installer on loopback."""
 import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import secrets
 import signal
 import socket
 import subprocess
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -44,7 +46,6 @@ def mirror(binary, release):
     else:
         script = re.sub(r"[0-9a-f]{64}", digest, script)
     requests = []
-    asset = "onesvd-rust-windows-x64.exe" if WINDOWS else "onesvd-rust-linux-x64"
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -53,7 +54,7 @@ def mirror(binary, release):
         def do_GET(self):
             if self.path == "/" + SCRIPT.name:
                 data, mime = script.encode(), "text/plain; charset=utf-8"
-            elif self.path.endswith("/" + asset):
+            elif self.path.endswith("/onesvd-rust-linux-x64"):
                 requests.append(self.path)
                 # First download deliberately fails the installer's integrity check.
                 data, mime = (b"corrupt" if len(requests) == 1 else binary), "application/octet-stream"
@@ -77,48 +78,158 @@ def mirror(binary, release):
             thread.join()
 
 
-def run_tests(tmp, shell, origin, downloads, digest):
-    port = port_number(7777)
-    url = "http://127.0.0.1:%d" % port
+def make_profile(tmp):
     cwd, other = tmp / "current folder", tmp / "other [1] & files"
     cwd.mkdir()
     other.mkdir()
     for folder in cwd, other:
         (folder / "sample.txt").write_bytes(folder.name.encode())
     data = tmp / "app data"
+    data.mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith("ONESVD_")}
     env.update(LOCALAPPDATA=str(data), XDG_DATA_HOME=str(data), ONESVD_CACHE_DIR=str(tmp / "cache"),
                ONESVD_ROOT=str(tmp / "wrong folder"), NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
+    return cwd, other, data, env
+
+
+def read(url, route):
+    with HTTP.open(url + route, timeout=5) as response:
+        return json.load(response)
+
+
+def check_watcher(url, folder):
+    assert Path(read(url, "/api/integrity")["watched_path"]) == folder.resolve()
+    marker = folder / "new file.txt"
+    marker.write_bytes(b"watcher check")
+    deadline = time.monotonic() + 10
+    while not any(entry["name"] == marker.name for entry in read(url, "/api/tree")["children"]):
+        if time.monotonic() > deadline:
+            raise AssertionError("The live watcher missed a file")
+        time.sleep(.1)
+    marker.unlink()
+    assert list(folder.iterdir()) == [folder / "sample.txt"]
+
+
+def run_windows(tmp, shell, binary):
+    cwd, other, data, env = make_profile(tmp)
+    exe = data / "OneSVD" / "bin" / "onesvd.exe"
+    port = str(port_number(0))
+    url = "http://127.0.0.1:" + port
+    env.update(TEST_SCRIPT=str(SCRIPT), TEST_BINARY=str(binary.resolve(strict=True)), TEST_PORT=port)
+    # Match the downloaded scriptblock syntax even on Windows PowerShell 5.1.
+    # The local binary makes this a fully offline lifecycle test.
+    script = """
+        $ErrorActionPreference = 'Stop'
+        $install = [scriptblock]::Create([IO.File]::ReadAllText($env:TEST_SCRIPT))
+        $options = @{}
+        if ($env:TEST_DIR) { $options.Dir = $env:TEST_DIR }
+        if ($env:TEST_ACCESS_TOKEN) {
+            function Read-Host([string]$Prompt, [switch]$AsSecureString) {
+                if (!$AsSecureString) { throw 'Expected a masked prompt' }
+                $secret = [Security.SecureString]::new()
+                foreach ($char in $env:TEST_ACCESS_TOKEN.ToCharArray()) { $secret.AppendChar($char) }
+                return $secret
+            }
+            $options.PromptToken = $true
+        }
+        & $install -Binary $env:TEST_BINARY -NoPathUpdate -Port $env:TEST_PORT @options
+        $expected = Join-Path $env:LOCALAPPDATA 'OneSVD\\bin\\onesvd.exe'
+        if ((Get-Command onesvd -CommandType Application).Source -ne $expected) {
+            throw 'Installed CLI missing from this shell'
+        }
+        onesvd status
+        if ($LASTEXITCODE) { throw 'Status failed in the installer shell' }
+    """
+
+    def run(*args, directory="", success=True):
+        result = subprocess.run(args, cwd=cwd, env=dict(env, TEST_DIR=directory),
+                                creationflags=subprocess.CREATE_NO_WINDOW, timeout=45,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        output = result.stdout.decode(errors="replace")
+        assert (result.returncode == 0) == success, output
+        return output
+
+    def install(directory="", success=True):
+        return run(shell, "-NoProfile", "-NonInteractive", "-Command", script,
+                   directory=directory, success=success)
+
+    def running():
+        # Each observation is from a fresh process, after PowerShell has exited.
+        status = run(exe, "status")
+        pid = re.search(r"running \(PID (\d+)\)", status)
+        assert pid and url in status and read(url, "/health")["ok"], status
+        return pid[1]
+
+    try:
+        install(directory="missing", success=False)
+        install()
+        first = running()
+        check_watcher(url, cwd)
+        stamp = exe.stat().st_mtime_ns
+        install()
+        assert running() == first and exe.stat().st_mtime_ns == stamp
+        install(directory=str(other), success=False)
+        assert running() == first and Path(read(url, "/api/integrity")["watched_path"]) == cwd.resolve()
+        assert first in run(exe, "list")
+        assert run(exe, "logs").strip()
+        run(exe, "restart")
+        assert running() != first
+        run(exe, "stop")
+        assert "stopped" in run(exe, "status").lower()
+        with socket.socket() as probe:
+            probe.settimeout(2)
+            assert probe.connect_ex(("127.0.0.1", int(port))) != 0, "Server still listening after stop"
+        run(exe, "start", "--port", port)
+        check_watcher(url, cwd)
+        run(exe, "stop", "--port", port)
+        install(directory=os.path.relpath(other, cwd))
+        check_watcher(url, other)
+        run(exe, "stop")
+        token = secrets.token_hex(24)
+        env["TEST_ACCESS_TOKEN"] = token
+        install()
+        del env["TEST_ACCESS_TOKEN"]
+        for attempt in range(2):
+            if attempt:
+                run(exe, "restart")
+            try:
+                read(url, "/api/tree")
+            except urllib.error.HTTPError as error:
+                assert error.code == 401
+            else:
+                raise AssertionError("Missing token allowed")
+            request = urllib.request.Request(url + "/api/tree", headers={"Authorization": "Bearer " + token})
+            with HTTP.open(request, timeout=5) as response:
+                assert json.load(response)["children"][0]["name"] == "sample.txt"
+            state = data / "OneSVD" / "instances" / (port + ".json")
+            assert token not in state.read_text(encoding="utf-8") and token not in run(exe, "logs")
+        assert not (tmp / "wrong folder").exists()
+    finally:
+        if exe.is_file():
+            run(exe, "stop", "--port", port)
+    print("Passed", shell, "shell exit, CLI, repeat launch, port conflict, restart, stop, folder and token")
+
+
+def run_linux(tmp, origin, downloads, digest):
+    cwd, other, data, env = make_profile(tmp)
+    port = port_number(7777)
+    url = "http://127.0.0.1:%d" % port
     installed = data / "OneSVD" / "quickstart" / digest / BINARY.name
-    args = dict(cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=not WINDOWS,
-                stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
-    directory = "-Dir" if WINDOWS else "--dir"
-    port_flag = "-Port" if WINDOWS else "--port"
+    args = dict(cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True,
+                stdin=subprocess.DEVNULL)
     script_url = origin + SCRIPT.name
 
     def cmd(*flags, local=False):
         if port != 7777:
-            flags += (port_flag, str(port))
-        if WINDOWS:
-            def quote(value):
-                return "'" + str(value).replace("'", "''") + "'"
-            start = ("& " + quote(SCRIPT) if local else
-                     "& ([scriptblock]::Create((Invoke-RestMethod '" + script_url + "')))")
-            return [shell, "-NoProfile", "-NonInteractive", "-Command",
-                    start + " " + " ".join(quote(v) if i % 2 else v for i, v in enumerate(flags))]
+            flags += ("--port", str(port))
         if local:
             return ["sh", str(SCRIPT), *flags]
         return ["sh", "-c", 'curl -fsSL ' + script_url + ' | sh -s -- "$@"', "onesvd", *flags]
 
     def stop(process):
         if process.poll() is None:
-            if WINDOWS:
-                # Only the new PowerShell child and the server it launched.
-                subprocess.run(["taskkill.exe", "/PID", str(process.pid), "/T", "/F"],
-                               check=True, stdout=subprocess.DEVNULL)
-            else:
-                # Terminate the entire isolated curl | sh pipeline, including the server.
-                os.killpg(process.pid, signal.SIGTERM)
+            # Terminate the entire isolated curl | sh pipeline, including the server.
+            os.killpg(process.pid, signal.SIGTERM)
         process.wait(timeout=10)
 
     def quick(command, expected):
@@ -130,10 +241,6 @@ def run_tests(tmp, shell, origin, downloads, digest):
             assert (child.returncode == 0) == expected, output
             return output.lower()
 
-    def read(route):
-        with HTTP.open(url + route, timeout=2) as response:
-            return json.load(response)
-
     def check_server(folder, command, repeat):
         with subprocess.Popen(command, **args) as child:
             try:
@@ -142,36 +249,28 @@ def run_tests(tmp, shell, origin, downloads, digest):
                     if child.poll() is not None:
                         raise AssertionError(child.stdout.read().decode(errors="replace"))
                     try:
-                        report = read("/api/integrity")
+                        report = read(url, "/api/integrity")
                         break
                     except OSError:
                         if time.monotonic() > deadline:
                             raise
                         time.sleep(.1)
                 assert Path(report["watched_path"]) == folder.resolve(), report["watched_path"]
-                assert read("/api/tree")["children"][0]["sha256"] == hashlib.sha256(folder.name.encode()).hexdigest()
+                assert read(url, "/api/tree")["children"][0]["sha256"] == hashlib.sha256(folder.name.encode()).hexdigest()
                 assert hashlib.sha256(installed.read_bytes()).hexdigest() == digest
                 stamp = installed.stat().st_mtime_ns
                 assert "already running" in quick(repeat, True)
                 assert child.poll() is None and installed.stat().st_mtime_ns == stamp
-                marker = folder / "new file.txt"
-                marker.write_bytes(b"watcher check")
-                deadline = time.monotonic() + 10
-                while not any(entry["name"] == marker.name for entry in read("/api/tree")["children"]):
-                    if time.monotonic() > deadline:
-                        raise AssertionError("The live watcher missed a file")
-                    time.sleep(.1)
-                marker.unlink()
+                check_watcher(url, folder)
                 # Same address, different folder must fail rather than retarget an active server.
-                quick(cmd(directory, str(other if folder == cwd else cwd)), False)
-                assert Path(read("/api/integrity")["watched_path"]) == folder.resolve()
+                quick(cmd("--dir", str(other if folder == cwd else cwd)), False)
+                assert Path(read(url, "/api/integrity")["watched_path"]) == folder.resolve()
                 assert len(downloads) == 2
-                assert list(folder.iterdir()) == [folder / "sample.txt"]
             finally:
                 stop(child)
-        print("Passed", shell, url, folder.name, "and repeated launch", flush=True)
+        print("Passed sh", url, folder.name, "and repeated launch", flush=True)
 
-    quick(cmd(directory, "missing"), False)
+    quick(cmd("--dir", "missing"), False)
     assert not downloads
     reason = quick(cmd(), False)
     assert "checksum" in reason or "sha-256" in reason, reason
@@ -181,20 +280,25 @@ def run_tests(tmp, shell, origin, downloads, digest):
     # Also exercise the port override on a machine with a free default port.
     port = port_number(0)
     url = "http://127.0.0.1:%d" % port
-    override = (directory, os.path.relpath(other, cwd))
-    check_server(other, cmd(*override), cmd(directory, str(other)))
+    override = ("--dir", os.path.relpath(other, cwd))
+    check_server(other, cmd(*override), cmd("--dir", str(other)))
     assert stamp == installed.stat().st_mtime_ns
-    if shell != "powershell.exe":
-        check_server(cwd, cmd(local=True), cmd(local=True))
+    check_server(cwd, cmd(local=True), cmd(local=True))
     assert not (tmp / "wrong folder").exists()
+    print("Passed corrupt download, cache reuse, port conflicts and clean vaults")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--release", action="store_true", help="Require the exact pinned release binary")
-    parser.add_argument("--powershell", default="pwsh.exe")
+    if WINDOWS:
+        parser.add_argument("--powershell", default="pwsh.exe")
+        parser.add_argument("--binary", type=Path, default=BINARY, help="Compiled Rust binary for offline testing")
+    else:
+        parser.add_argument("--release", action="store_true", help="Require the exact pinned release binary")
     opts = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="onesvd-quick-") as folder:
-        with mirror(BINARY.read_bytes(), opts.release) as settings:
-            run_tests(Path(folder), opts.powershell if WINDOWS else "sh", *settings)
-    print("Passed corrupt download, cache reuse, port conflicts and clean vaults")
+        if WINDOWS:
+            run_windows(Path(folder), opts.powershell, opts.binary)
+        else:
+            with mirror(BINARY.read_bytes(), opts.release) as settings:
+                run_linux(Path(folder), *settings)

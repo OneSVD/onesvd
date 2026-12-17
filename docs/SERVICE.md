@@ -1,5 +1,7 @@
 # Running OneSVD in the background
 
+The [Windows quickstart](../README.md#windows-x64) already runs in the background when you close PowerShell. Use this guide for automatic startup at sign-in or boot. Scheduled tasks and systemd services have their own management commands. Stop any quickstart instance using the same address and port before switching.
+
 Build the Rust executable with `cargo build --release --locked` first and run these commands from the repository root. Both installers use an existing local vault and copy the executable to a per-user location. The source checkout can live in OneDrive. Keep the vault, cache and installed files on local storage available at startup. Stop any foreground server on the same port before starting the managed one.
 
 The examples use a specific LAN address. Substitute the address assigned to this computer and the permitted client subnet. Reserve that address if your router uses DHCP. Omit the address and subnet together for loopback only. Defaults are port 7777 and four parallel file readers. Neither installer changes the firewall. The built-in HTTP endpoint sends traffic without TLS. Use it only on a trusted network.
