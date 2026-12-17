@@ -175,7 +175,18 @@ def run_windows(tmp, shell, binary, origin, downloads, digest):
         $options = @{}
         if ($env:TEST_MIRROR) {
             $install = [scriptblock]::Create((Invoke-RestMethod $env:TEST_MIRROR))
-            $options.Release = $true
+            if ($env:TEST_GUIDED) {
+                # Keep session, port and PATH fixed. Accept release, current folder,
+                # unchanged sign-in and final confirmation in the actual wizard.
+                $options.Interactive = $true
+                $answers = [Collections.Generic.Queue[string]]::new([string[]]@('','','','y'))
+                function Read-Host([string]$Prompt, [switch]$AsSecureString) {
+                    if ($AsSecureString) { throw 'Unexpected token prompt' }
+                    return $answers.Dequeue()
+                }
+            } else {
+                $options.Release = $true
+            }
         } else {
             $install = [scriptblock]::Create([IO.File]::ReadAllText($env:TEST_SCRIPT))
             $options.Binary = $env:TEST_BINARY
@@ -191,6 +202,7 @@ def run_windows(tmp, shell, binary, origin, downloads, digest):
             $options.PromptToken = $true
         }
         & $install -SessionOnly -NoPathUpdate -Port $env:TEST_PORT @options
+        if ($options.Interactive -and $answers.Count) { throw 'Wizard skipped a prompt' }
         $expected = Join-Path $env:LOCALAPPDATA 'OneSVD\\bin\\onesvd.exe'
         if ((Get-Command onesvd -CommandType Application).Source -ne $expected) {
             throw 'Installed CLI missing from this shell'
@@ -225,7 +237,9 @@ def run_windows(tmp, shell, binary, origin, downloads, digest):
         assert not downloads
         assert "checksum failed" in install(success=False).lower()
         assert len(downloads) == 1 and not exe.exists()
+        env["TEST_GUIDED"] = "1"
         install()
+        del env["TEST_GUIDED"]
         assert hashlib.sha256(exe.read_bytes()).hexdigest() == digest
         first = running()
         check_watcher(url, cwd)

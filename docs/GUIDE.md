@@ -2,11 +2,27 @@
 
 ## Windows background instances
 
-The [Windows installer](../README.md#windows-x64) starts an automatic Windows service whether you build from source or use `-Release`. For installation, upgrades and removal, run 64-bit PowerShell **as Administrator** under the same account that owns the instance. Choose a dedicated local folder available at boot. Append `-Dir 'D:\My files' -Port 7778` to install another folder on a different port.
+Open 64-bit PowerShell **as Administrator** under the account that will manage the service. Change to a dedicated local folder available at boot. Check `Get-Location`, then paste the [Windows setup command](../README.md#windows-x64) without options to open the wizard.
 
-The default address is [http://127.0.0.1:7777/](http://127.0.0.1:7777/), available only on this PC. To open the same vault on a phone or another computer, see [Use a trusted LAN](#use-a-trusted-lan).
+Press Enter to accept each default and review the summary before confirming. The wizard installs the verified release EXE as an automatic Windows service, watches the current folder, serves it locally at [http://127.0.0.1:7777/](http://127.0.0.1:7777/) and adds `onesvd` to your user PATH. The default token setting keeps any saved token and allows browsing without sign-in on a new install. To share with other devices, see [Use a trusted LAN](#use-a-trusted-lan).
 
-The installer adds `onesvd` to the current shell and your user PATH. Open a new terminal from the Start menu if an older one cannot find it, or run `& "$env:ProgramFiles\OneSVD\bin\onesvd.exe" status`. Use a normal PowerShell window under the installing account for these commands. Check `onesvd list` for the port and wait for transfers to finish before stopping or restarting.
+### Setup options
+
+Adding options skips the wizard unless you include `-Interactive`. Outside the wizard, the installer builds from source unless you specify `-Release` or `-Binary`.
+
+| Append to the setup command | Result |
+| --- | --- |
+| `-Release` | Install the verified release EXE |
+| `-Source` | Build from the verified source |
+| `-NonInteractive` | Skip the wizard and build from source with the default settings |
+| `-Interactive -Dir 'D:\My files' -Port 7778` | Preset the folder and port, then answer the remaining questions |
+| `-Release -PromptToken` | Install the EXE and set or change the access token at a hidden prompt |
+
+`-PromptToken` asks for the token even when you skip the wizard. You cannot combine `-NonInteractive` with `-PromptToken` or `-Interactive`. Use `-Rebuild` to force compilation, `-NoPathUpdate` to skip the permanent PATH change or `-Binary 'C:\Tools\onesvd-rust.exe'` to install a trusted local build offline.
+
+### Manage a service
+
+Use a normal PowerShell window under the installing account. If an older terminal cannot find `onesvd`, open a new one or run `& "$env:ProgramFiles\OneSVD\bin\onesvd.exe" status`. Check `onesvd list` for the port and wait for transfers to finish before stopping or restarting.
 
 ```powershell
 onesvd list
@@ -19,11 +35,11 @@ onesvd start --port 7777
 
 Closing the terminal or signing out leaves the service running. Even if you stop it manually, Windows starts it at the next boot. To stop it and remove automatic startup, run `onesvd remove-service --port 7777` as Administrator. This retains your files. See [Windows services](SERVICE.md#windows) for the service account, storage paths and upgrade instructions.
 
-Use `-Rebuild` to force compilation, `-NoPathUpdate` to skip the permanent PATH change or `-Binary 'C:\Tools\onesvd-rust.exe'` to install a trusted local build offline. Use `onesvd --version` to check the installed CLI.
-
 ### Run only during your Windows session
 
-Append `-SessionOnly` to either [local Windows quickstart](../README.md#use-only-on-this-computer) in a regular PowerShell window. This installs a per-user executable in `%LOCALAPPDATA%\OneSVD\bin`. It keeps running when you close PowerShell and ends at sign-out or shutdown. Run `onesvd start --port 7777` after signing in again. Pick a port and folder unused by any Windows service or scheduled task.
+In a regular PowerShell window, run the [Windows setup command](../README.md#windows-x64) and choose **Current session**. To skip the wizard, append `-Release -SessionOnly` or `-Source -SessionOnly`. Pick a port and folder unused by any Windows service or scheduled task.
+
+The per-user executable in `%LOCALAPPDATA%\OneSVD\bin` keeps running when you close PowerShell and ends at sign-out or shutdown. Run `onesvd start --port 7777` after signing in again.
 
 Session settings live under `%LOCALAPPDATA%\OneSVD\instances`. Reusing the same folder and port keeps its access settings. To change the session folder, stop it and run `onesvd start --port 7777 -- "D:\My files"`. Set a token again when switching folders. You can also run `onesvd serve .` in the foreground until Ctrl+C.
 
@@ -73,20 +89,20 @@ OneSVD uses plain HTTP. Anyone who can observe the traffic can read credentials 
 
 ### Windows service
 
-Starting with v0.1.6, a fresh Windows service installed with `-LAN` lets anyone on the allowed subnet browse and download files without signing in. **Until you lock web changes, anyone with access can also upload, delete files or set the first password.**
+A new Windows service with LAN access lets anyone on the allowed subnet browse and download files unless you set an access token. **Until you lock web changes, anyone with access can also upload, delete files or set the first password.**
 
 For the safest setup, protect edits before enabling LAN access.
 
-1. In an elevated 64-bit PowerShell window, open the folder to share and run a [local quickstart](../README.md#use-only-on-this-computer).
+1. In an elevated 64-bit PowerShell window, open the folder to share and run the [Windows setup command](../README.md#windows-x64). Keep the wizard's local-only setting.
 2. On the server PC, open [the explorer](http://127.0.0.1:7777/) and choose **+ → Lock web changes**. [Set a password](#lock-web-changes) for uploads, deletion and other edits.
-3. Connect to your trusted Wi-Fi or Ethernet network. Run a [Windows LAN quickstart](../README.md#share-on-a-trusted-lan) for the same folder and port. Use `-LAN` for the source build or `-Release -LAN` for the released EXE. Add `-PromptToken` if you also want to require sign-in for browsing.
+3. Connect to your trusted Wi-Fi or Ethernet network. Rerun the wizard for the same folder and port and enable LAN access. To skip the wizard, append `-Release -LAN` or `-Source -LAN`. Add `-PromptToken` to require sign-in for browsing.
 4. Run `onesvd status --port 7777`. On the other device, open the **LAN** URL it reports. The server PC can still use `http://127.0.0.1:7777/`.
 
-If the installer finds multiple networks, add `-Subnet '192.168.1.0/24'`, replacing the example with the exact network and prefix you want. If the PC gets a new IP on that subnet, check `onesvd status --port 7777` again for the new URL.
+At the wizard's subnet prompt, press Enter for automatic detection. If several networks qualify, enter the exact network and prefix you want or append `-Subnet '192.168.1.0/24'` with your own subnet to a LAN install command. If the PC gets a new IP on that subnet, check `onesvd status --port 7777` again for the new URL.
 
 Upgrading a service for the same folder and port keeps any saved access token. Append `-PromptToken` to set or replace it at a hidden prompt. To remove the sign-in requirement, append `-ClearToken`, for example `-Release -LAN -ClearToken`. The web changes password stays in place. See [Windows service access settings](SERVICE.md#access-tokens-and-web-changes) for the supported combinations.
 
-To return to local access, run a [local quickstart](../README.md#use-only-on-this-computer) for the same folder and port without `-LAN` or `-Subnet`. This removes the [OneSVD firewall rule](SERVICE.md#lan-access-and-windows-firewall) and keeps any saved token unless you include `-ClearToken`.
+To return to local access, rerun the wizard for the same folder and port and choose local access. This removes the [OneSVD firewall rule](SERVICE.md#lan-access-and-windows-firewall) and keeps any saved token unless you explicitly clear it.
 
 ### Foreground server
 
@@ -151,7 +167,7 @@ The integrity report includes the absolute watched folder path for users with ac
 
 ## Local access and storage
 
-Append `-PromptToken` to the Windows installer command or set `ONESVD_TOKEN` before starting a foreground server to require sign-in. Rust exchanges the form token for an HttpOnly session cookie. Sessions live in memory and end on sign-out, expiry or restart.
+To require sign-in, set a token in the Windows wizard, use `-PromptToken` to request a hidden prompt when skipping the wizard or set `ONESVD_TOKEN` before starting a foreground server. Rust exchanges the form token for an HttpOnly session cookie. Sessions live in memory and end on sign-out, expiry or restart.
 
 ### Lock web changes
 

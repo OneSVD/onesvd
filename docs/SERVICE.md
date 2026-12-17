@@ -1,6 +1,6 @@
 # Running OneSVD in the background
 
-The [Windows quickstart](../README.md#windows-x64) installs an automatic Windows service. On Linux, use the [systemd instructions](#linux-with-systemd) for automatic startup.
+The [Windows setup wizard](../README.md#windows-x64) defaults to an automatic Windows service. On Linux, use the [systemd instructions](#linux-with-systemd) for automatic startup.
 
 ## Windows
 
@@ -8,7 +8,9 @@ The [Windows quickstart](../README.md#windows-x64) installs an automatic Windows
 
 Use **Run as administrator** with 64-bit PowerShell under the account that owns the instance. Choose an existing local folder available before sign-in, outside Windows and Program Files. Avoid mapped drives, cloud placeholders, junctions, symbolic links and encrypted files that need your user profile. Check `Get-Location` or specify the folder explicitly with `-Dir 'D:\My files'`.
 
-Choose a [Windows quickstart](../README.md#windows-x64). Building from source and downloading with `-Release` both register and start `OneSVD-<port>` with the Windows Service Control Manager. The default port is 7777. Append `-Port 7778` for another vault. By default, the service listens only on `127.0.0.1` and uses four file readers. To share the vault on a [trusted LAN](#lan-access-and-windows-firewall), review the [access settings](#access-tokens-and-web-changes) before adding `-LAN`. Use `-SessionOnly` in a regular PowerShell window for a [per-user process](GUIDE.md#run-only-during-your-windows-session) that ends at sign-out.
+Run the [Windows setup command](../README.md#windows-x64) without options to open the wizard. Accept the defaults to install the verified release EXE, register and start `OneSVD-7777` for the current folder and add `onesvd` to your user PATH. The service listens only on `127.0.0.1` and uses four file readers. Review the [access settings](#access-tokens-and-web-changes) before enabling [LAN access](#lan-access-and-windows-firewall).
+
+To skip the wizard, append `-Release` or `-Source`. Providing other [setup options](GUIDE.md#setup-options) also skips the wizard and selects source unless you specify `-Release` or `-Binary`. For example, `-Release -Port 7778` installs the EXE on another port. Add `-Interactive` to answer the remaining questions. Use `-SessionOnly` in a regular PowerShell window for a [per-user process](GUIDE.md#run-only-during-your-windows-session) that ends at sign-out.
 
 Close the installer shell. As the same user in an ordinary PowerShell window, check the running instance and Windows startup setting.
 
@@ -23,17 +25,17 @@ Expect `Running` and `Automatic`. Open [the explorer](http://127.0.0.1:7777/) an
 
 ### Access tokens and web changes
 
-As of v0.1.6, a fresh Windows service allows browsing and downloads without sign-in unless you supply an access token. This applies to both local and LAN access. Upgrading the same folder and port keeps any saved token, including one set in v0.1.5.
+A fresh Windows service allows browsing and downloads without sign-in unless you supply an access token. Upgrading the same folder and port keeps any saved token. Choose the sign-in setting in the wizard or append these options to `-Release` or `-Source`.
 
 | Goal | Local service | LAN service |
 | --- | --- | --- |
-| Keep the current sign-in setting | Use the local quickstart as written | `-LAN` |
+| Keep the current sign-in setting | No extra options | `-LAN` |
 | Set or replace the token at a hidden prompt | `-PromptToken` | `-LAN -PromptToken` |
 | Remove the saved token and allow browsing without sign-in | `-ClearToken` | `-LAN -ClearToken` |
 
-These options work with source builds and `-Release`. For example, `-Release -LAN -ClearToken` keeps LAN access enabled and removes sign-in on both addresses. `-ClearToken` is service-only and cannot be combined with `-PromptToken`, `-SessionOnly`, `ONESVD_TOKEN` or `ONESVD_TOKEN_SHA256`. Leave both token environment variables unset when relying on the saved setting.
+For example, `-Release -LAN -ClearToken` keeps LAN access enabled and removes sign-in on both addresses. `-ClearToken` is service-only and cannot be combined with `-PromptToken`, `-SessionOnly`, `ONESVD_TOKEN` or `ONESVD_TOKEN_SHA256`. Leave both token environment variables unset when relying on the saved setting.
 
-The [web changes password](GUIDE.md#lock-web-changes) is independent of the access token. Clearing the token leaves the password intact. Until you set that password, anyone who can open the explorer can change files or set the first password. For the safest setup, start the service locally, open **+ → Lock web changes** on the host, set the password, then rerun the installer with `-LAN`.
+The [web changes password](GUIDE.md#lock-web-changes) is independent of the access token. Clearing the token leaves the password intact. Until you set that password, anyone who can open the explorer can change files or set the first password. For the safest setup, start the service locally, open **+ → Lock web changes** on the host, set the password, then rerun the wizard and enable LAN access.
 
 ### LAN access and Windows Firewall
 
@@ -55,7 +57,7 @@ $rule | Get-NetFirewallPortFilter | Select-Object Protocol,LocalPort
 $rule | Get-NetFirewallAddressFilter | Select-Object LocalAddress,RemoteAddress
 ```
 
-To switch back to local access, rerun the installer for the same folder and port without `-LAN` or `-Subnet`. This removes the service's firewall rule and retains any saved access token unless you include `-ClearToken`.
+To switch back to local access, choose local access in the wizard or rerun the installer for the same folder and port without `-LAN` or `-Subnet`. This removes the service's firewall rule and retains any saved access token unless you explicitly clear it.
 
 ### Account and files
 
@@ -74,8 +76,8 @@ Keep `service.json` private. To adjust [storage and verification defaults](GUIDE
 
 Wait for transfers to finish before making changes. Use an elevated 64-bit PowerShell window under the original account.
 
-- **Migrate a per-user instance.** Rerun the quickstart for the same folder and port without `-SessionOnly`. Installation stops a matching session process, reuses its configured access digests and copies available hash and history databases when the destination has none. Busy databases may be skipped. Remove any older scheduled task for that vault first so it cannot start a competing server at boot.
-- **Upgrade.** Rerun the latest quickstart for each folder and port. Include `-LAN` and any explicit `-Subnet` to keep network access. An unchanged running service keeps its process. A changed build or configuration restarts the affected service. Updating the shared CLI alone leaves the other services on their existing builds.
+- **Migrate a per-user instance.** Choose an automatic service for the same folder and port in the wizard. Installation stops a matching session process, reuses its configured access digests and copies available hash and history databases when the destination has none. Busy databases may be skipped. Remove any older scheduled task for that vault first so it cannot start a competing server at boot.
+- **Upgrade.** Rerun setup for each folder and port. To keep network access, select LAN again or include `-LAN` and any explicit `-Subnet`. An unchanged running service keeps its process. A changed build or configuration restarts the affected service. Updating the shared CLI alone leaves the other services on their existing builds.
 - **Remove.** Run `onesvd remove-service --port 7777` to stop and unregister this service, remove its LAN firewall rule and revoke its grants on the vault and adjacent files. This retains the vault, program files, settings, logs, cache and history. You can then install the same port for a different folder. Set its access token separately.
 
 ## Optional Windows scheduled tasks
@@ -133,7 +135,7 @@ Reinstall with `--reuse-config` to retain the verifier. Only disable lingering i
 
 ## Access and cache settings
 
-These settings apply to the optional Task Scheduler and systemd scripts. For the Windows quickstart service, see [Account and files](#account-and-files).
+These settings apply to the optional Task Scheduler and systemd scripts. For the Windows service, see [Access tokens and web changes](#access-tokens-and-web-changes) and [Account and files](#account-and-files).
 
 Supply the existing high-entropy access token at the hidden prompt. Alternatively, omit the prompt switch when the setup process already has either `ONESVD_TOKEN` or `ONESVD_TOKEN_SHA256` in its environment. A token is required for LAN binding. Keep it out of command lines, shell history and task arguments. A token set only in a separate running server is unavailable to the installer.
 

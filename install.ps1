@@ -1,4 +1,4 @@
-# OneSVD for Windows x64. The default installation builds the tagged Rust source.
+# OneSVD for Windows x64. Run without arguments for guided setup.
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [Alias('Vault')][ValidateNotNullOrEmpty()][string]$Dir = '.',
@@ -9,6 +9,9 @@ param(
     [switch]$ClearToken,
     [switch]$SessionOnly,
     [switch]$NoPathUpdate,
+    [switch]$Interactive,
+    [switch]$NonInteractive,
+    [switch]$Source,
     [switch]$Release,
     [switch]$Rebuild,
     [ValidateNotNullOrEmpty()][string]$Binary
@@ -182,64 +185,224 @@ function Test-OneSvdPath([string]$Location) {
     }
 }
 
+function Test-OneSvdAdministrator {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Get-OneSvdVault([string]$Path, [string]$Base, [bool]$SessionOnly) {
+    $folder = Get-Item -LiteralPath $Path -Force
+    if ($folder -isnot [IO.DirectoryInfo]) { throw 'Use an existing filesystem folder.' }
+    $vault = $folder.FullName
+    $vaultPrefix = $vault.TrimEnd('\') + '\'
+    if (!$SessionOnly) {
+        if ($vault -notmatch '^[A-Za-z]:\\.' -or $folder.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) {
+            throw 'Choose a local folder available at boot, outside drive roots, links and cloud placeholders.'
+        }
+        foreach ($systemDir in @([Environment]::GetFolderPath('Windows'), [Environment]::GetFolderPath('ProgramFiles'), [Environment]::GetFolderPath('ProgramFilesX86'))) {
+            if ($systemDir -and $vaultPrefix.StartsWith($systemDir + '\', [StringComparison]::OrdinalIgnoreCase)) {
+                throw "Choose a data folder outside Windows and Program Files. Current folder is $vault."
+            }
+        }
+    }
+    if (($Base + '\').StartsWith($vaultPrefix, [StringComparison]::OrdinalIgnoreCase) -or
+        $vaultPrefix.StartsWith($Base + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Use -Dir to choose a watched folder separate from the OneSVD install directory.'
+    }
+    Test-OneSvdPath $vault
+    return $vault
+}
+
+function Read-OneSvdInput([string]$Question) {
+    $answer = Read-Host $Question
+    if ($null -eq $answer) { throw 'Setup needs a console. Pass installer flags for unattended setup.' }
+    return $answer.Trim()
+}
+
+function Read-OneSvdChoice([string]$Question, [string[]]$Choices) {
+    Write-Host $Question
+    for ($i = 0; $i -lt $Choices.Count; $i++) {
+        Write-Host "  $($i + 1) $($Choices[$i])"
+    }
+    while ($true) {
+        $answer = Read-OneSvdInput 'Choose [1]'
+        if (!$answer) { return 1 }
+        if ($answer -in (1..$Choices.Count)) { return [int]$answer }
+        Write-Host "Enter a number from 1 to $($Choices.Count)."
+    }
+}
+
+function Read-OneSvdYesNo([string]$Question, [bool]$Default) {
+    $hint = if ($Default) { 'Y/n' } else { 'y/N' }
+    while ($true) {
+        $answer = Read-OneSvdInput "$Question [$hint]"
+        if (!$answer) { return $Default }
+        if ($answer -in 'y','yes') { return $true }
+        if ($answer -in 'n','no') { return $false }
+        Write-Host 'Enter Y or N.'
+    }
+}
+
+function Read-OneSvdTokenHash {
+    $secret = Read-Host 'OneSVD access token' -AsSecureString
+    $bytes = $null
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes([Net.NetworkCredential]::new('', $secret).Password)
+        if (!$bytes.Length) { throw 'The token cannot be empty.' }
+        return Get-OneSvdHash $bytes
+    } finally {
+        if ($bytes) { [Array]::Clear($bytes, 0, $bytes.Length) }
+        $secret.Dispose()
+    }
+}
+
+# Preserve existing unattended commands. -Interactive fills in missing choices.
+$guided = $Interactive -or (!$NonInteractive -and $PSBoundParameters.Count -eq 0)
+if ($NonInteractive -and ($Interactive -or $PromptToken)) {
+    throw 'Use -NonInteractive without -Interactive or -PromptToken.'
+}
+if ($Source -and ($Release -or $Binary)) { throw 'Use -Source without -Release or -Binary.' }
+if ($Release -and ($Binary -or $Rebuild)) { throw 'Use -Release on its own without -Binary or -Rebuild.' }
+if ($Binary -and $Rebuild) { throw 'Choose -Binary or -Rebuild.' }
 if ($ClearToken -and ($PromptToken -or $env:ONESVD_TOKEN -or $env:ONESVD_TOKEN_SHA256)) {
     throw 'Use -ClearToken without -PromptToken, ONESVD_TOKEN or ONESVD_TOKEN_SHA256.'
 }
+if ($PromptToken -and $env:ONESVD_TOKEN) { throw 'Choose -PromptToken or ONESVD_TOKEN.' }
 if ($ClearToken -and $SessionOnly) { throw 'Use -ClearToken with a Windows service. Remove -SessionOnly.' }
 if ($SessionOnly -and $LAN) { throw 'Use -LAN with a Windows service. Remove -SessionOnly.' }
 if ($Subnet -and !$LAN) { throw 'Use -Subnet together with -LAN.' }
+
+if ($guided) {
+    Write-Host "OneSVD v$version for Windows x64"
+    Write-Host 'Press Enter for the defaults in brackets or Ctrl+C to cancel.'
+    if (!$PSBoundParameters.ContainsKey('SessionOnly') -and !$LAN -and !$ClearToken) {
+        $SessionOnly = (Read-OneSvdChoice 'When should OneSVD run?' @(
+            'Windows service - starts at boot before sign-in (requires Administrator)'
+            'Current session - local only, stops at sign-out'
+        )) -eq 2
+    }
+}
 if (!$SessionOnly) {
-    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
-    if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    if (!(Test-OneSvdAdministrator)) {
         throw 'Run PowerShell as Administrator to install the automatic OneSVD Windows service. For a per-user process only, use -SessionOnly.'
     }
     if (![Environment]::Is64BitProcess) { throw 'Run the installer in 64-bit PowerShell.' }
-} elseif (Test-Path -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\OneSVD-$Port") {
-    throw "OneSVD-$Port is already registered as a service. Choose a different -Port for -SessionOnly."
 }
-$folder = Get-Item -LiteralPath $Dir -Force
-if ($folder -isnot [IO.DirectoryInfo]) { throw 'Use -Dir with an existing filesystem folder.' }
+if ($guided -and !$Release -and !$Source -and !$Binary -and !$Rebuild) {
+    $Release = (Read-OneSvdChoice 'How should OneSVD be installed?' @(
+        'Release - download the verified EXE from GitHub'
+        'Source - build the tagged Rust source locally (takes a few minutes)'
+    )) -eq 1
+}
 if ($env:LOCALAPPDATA -notmatch '^[a-zA-Z]:[\\/]') { throw 'Expected a local Windows profile.' }
-$vault = $folder.FullName
 $parent = if ($SessionOnly) { $env:LOCALAPPDATA } else { [Environment]::GetFolderPath('ProgramFiles') }
 $base = [IO.Path]::GetFullPath((Join-Path $parent 'OneSVD'))
-$vaultPrefix = $vault.TrimEnd('\') + '\'
-if (!$SessionOnly) {
-    foreach ($systemDir in @([Environment]::GetFolderPath('Windows'), [Environment]::GetFolderPath('ProgramFiles'), [Environment]::GetFolderPath('ProgramFilesX86'))) {
-        if ($systemDir -and $vaultPrefix.StartsWith($systemDir + '\', [StringComparison]::OrdinalIgnoreCase)) {
-            throw "Choose a dedicated data folder outside Windows and Program Files with -Dir. Current folder is $vault."
-        }
+$askDir = $guided -and !$PSBoundParameters.ContainsKey('Dir')
+while ($true) {
+    if ($askDir) {
+        $path = Read-OneSvdInput "Existing folder to watch [$(Get-Location)]"
+        $Dir = if ($path) { $path -replace '^(["''])(.+)\1$', '$2' } else { '.' }
+    }
+    try {
+        $vault = Get-OneSvdVault $Dir $base $SessionOnly
+        break
+    } catch {
+        if (!$askDir) { throw }
+        Write-Host $_.Exception.Message
     }
 }
-if (($base + '\').StartsWith($vaultPrefix, [StringComparison]::OrdinalIgnoreCase) -or
-    $vaultPrefix.StartsWith($base + '\', [StringComparison]::OrdinalIgnoreCase)) {
-    throw 'Use -Dir to choose a watched folder separate from the OneSVD install directory.'
+
+$askPort = $guided -and !$PSBoundParameters.ContainsKey('Port')
+while ($true) {
+    if ($askPort) {
+        $number = Read-OneSvdInput 'HTTP port [7777]'
+        if (!$number) { $number = '7777' }
+        if ($number -notmatch '^[0-9]{1,5}$' -or [int]$number -lt 1 -or [int]$number -gt 65535) {
+            Write-Host 'Enter a port from 1 to 65535.'
+            continue
+        }
+        $Port = [int]$number
+    }
+    if (!$SessionOnly -or !(Test-Path -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\OneSVD-$Port")) { break }
+    if (!$askPort) { throw "OneSVD-$Port is already registered as a service. Choose a different -Port for -SessionOnly." }
+    Write-Host "OneSVD-$Port is already a service. Choose another port."
 }
+
 $bin = Join-Path $base 'bin'
 $exe = Join-Path $bin 'onesvd.exe'
 $receipt = Join-Path $base 'install.txt'
-Test-OneSvdPath $vault
 Test-OneSvdPath $exe
 Test-OneSvdPath $receipt
+if ($guided -and !$SessionOnly -and !$PSBoundParameters.ContainsKey('LAN')) {
+    $LAN = Read-OneSvdYesNo 'Share on a trusted LAN? Choosing No turns off existing LAN access' $false
+}
 if ($LAN) {
-    $lanNetwork = Get-OneSvdLanSubnet -Subnet $Subnet
-    Write-Host "Selected $lanNetwork for LAN access. Use only on a trusted network. OneSVD uses plain HTTP."
-    if (!$PromptToken -and !$env:ONESVD_TOKEN -and !$env:ONESVD_TOKEN_SHA256) {
-        Write-Host 'Without an access token, anyone on this subnet can read files. Use + > Lock web changes to protect uploads and deletions.'
+    if ($guided -and !$Subnet) {
+        while ($true) {
+            $network = Read-OneSvdInput 'Private subnet, e.g. 192.168.1.0/24 [auto-detect]'
+            if ($network -eq 'local') {
+                $LAN = $false
+                break
+            }
+            try {
+                $lanNetwork = Get-OneSvdLanSubnet -Subnet $network
+                break
+            } catch {
+                Write-Host $_.Exception.Message
+                Write-Host 'Try again or enter local to use only this PC.'
+            }
+        }
+    } else {
+        $lanNetwork = Get-OneSvdLanSubnet -Subnet $Subnet
+    }
+    if ($LAN) { Write-Host "Selected $lanNetwork for LAN access. Use only on a trusted network. OneSVD uses plain HTTP." }
+}
+if ($guided) {
+    if (!$PromptToken -and !$ClearToken -and !$env:ONESVD_TOKEN -and !$env:ONESVD_TOKEN_SHA256) {
+        $choices = @('Keep current setting (no sign-in on a new install)', 'Set or replace the access token at a hidden prompt')
+        if (!$SessionOnly) { $choices += 'Remove the saved token and allow access without sign-in' }
+        $signIn = Read-OneSvdChoice 'Access token for browsing and downloads' $choices
+        $PromptToken = $signIn -eq 2
+        $ClearToken = $signIn -eq 3
+    }
+    if (!$PSBoundParameters.ContainsKey('NoPathUpdate')) {
+        $NoPathUpdate = !(Read-OneSvdYesNo 'Add the onesvd command to your user PATH for future terminals?' $true)
     }
 }
+if ($LAN -and !$PromptToken -and !$env:ONESVD_TOKEN -and !$env:ONESVD_TOKEN_SHA256) {
+    Write-Host 'Without a token, anyone on this subnet can read files. Until you lock web changes, they can also change files or set the first password.'
+}
 if ($Release) {
-    if ($Binary -or $Rebuild) { throw 'Use -Release on its own without -Binary or -Rebuild.' }
     $id = "release-$version"
 } elseif ($Binary) {
-    if ($Rebuild) { throw 'Choose -Binary or -Rebuild.' }
     $local = Get-Item -LiteralPath $Binary -Force
     if ($local -isnot [IO.FileInfo] -or $local.Extension -ne '.exe') { throw 'Expected an executable for -Binary.' }
     $id = 'local-' + (Get-OneSvdFileHash $local.FullName)
 } else {
     $id = "$version-$sourceCommit-$sourceHash"
 }
+if ($guided) {
+    $mode = if ($SessionOnly) { 'Current session' } else { 'Automatic Windows service' }
+    $package = if ($Release) { 'GitHub release' } elseif ($Binary) { $local.FullName } else { 'Build from source' }
+    $access = if ($LAN) { "This PC and $lanNetwork" } else { 'This PC only' }
+    $auth = if ($PromptToken) { 'Set a token after confirmation' } elseif ($ClearToken) { 'Remove saved token' }
+            elseif ($env:ONESVD_TOKEN -or $env:ONESVD_TOKEN_SHA256) { 'Use environment token' }
+            else { 'Keep existing setting (off for new installations)' }
+    $cli = if ($NoPathUpdate) { 'Leave user PATH unchanged' } else { 'Add to user PATH' }
+    Write-Host ""
+    Write-Host "  $mode | $package"
+    Write-Host "  Watch folder  $vault"
+    Write-Host "  HTTP access   $access on port $Port"
+    Write-Host "  Sign-in       $auth"
+    Write-Host "  CLI           $cli"
+    if (!(Read-OneSvdYesNo 'Install or update OneSVD with these settings?' $true)) {
+        Write-Host 'Setup cancelled. No changes made.'
+        return
+    }
+}
+if ($PromptToken) { $tokenHash = Read-OneSvdTokenHash }
+
 [IO.Directory]::CreateDirectory($bin) | Out-Null
 try {
     $lock = [IO.File]::Open((Join-Path $base 'install.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
@@ -266,8 +429,8 @@ try {
                 [IO.File]::Copy($local.FullName, $stage)
                 if (('local-' + (Get-OneSvdFileHash $stage)) -ne $id) { throw 'Local binary changed.' }
             } else {
-                $source = Get-OneSvdSource $work
-                Build-OneSvd $work $source
+                $sourceDir = Get-OneSvdSource $work
+                Build-OneSvd $work $sourceDir
                 [IO.File]::Copy((Join-Path $work 'target\release\onesvd-rust.exe'), $stage)
             }
             & $stage --help | Out-Null
@@ -305,18 +468,7 @@ try {
     if (($env:Path -split ';') -notcontains $bin) { $env:Path = "$bin;$env:Path" }
     $prior = $env:ONESVD_TOKEN_SHA256
     try {
-        if ($PromptToken) {
-            if ($env:ONESVD_TOKEN) { throw 'Choose -PromptToken or ONESVD_TOKEN.' }
-            $secret = Read-Host 'OneSVD access token' -AsSecureString
-            try {
-                $bytes = [Text.Encoding]::UTF8.GetBytes([Net.NetworkCredential]::new('', $secret).Password)
-                if (!$bytes.Length) { throw 'The token cannot be empty.' }
-                $env:ONESVD_TOKEN_SHA256 = Get-OneSvdHash $bytes
-            } finally {
-                if ($bytes) { [Array]::Clear($bytes, 0, $bytes.Length) }
-                $secret.Dispose()
-            }
-        }
+        if ($PromptToken) { $env:ONESVD_TOKEN_SHA256 = $tokenHash }
         if ($SessionOnly) {
             & $exe start --port $Port -- $vault
         } else {
@@ -332,5 +484,6 @@ try {
     if (!$SessionOnly) {
         Write-Host "OneSVD-$Port is installed as an automatic Windows service. It starts at boot before sign-in."
     }
+    Write-Host 'To protect uploads and deletions, open the site and choose + > Lock web changes.'
     Write-Host 'You can close this terminal. Manage OneSVD with onesvd status, logs, stop, start or restart.'
 } finally { $lock.Dispose() }

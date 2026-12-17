@@ -2,90 +2,45 @@
 
 OneSVD watches a folder, serves it in a browser and tracks changes with a SHA-256 Merkle tree. One Rust executable handles browsing, uploads, hashing and integrity checks on Windows and Linux.
 
-[Windows LAN](#share-on-a-trusted-lan) · [Windows local](#use-only-on-this-computer) · [Ubuntu](#ubuntu-x64) · [Benchmarks](#benchmarks) · [Releases](https://github.com/OneSVD/onesvd/releases) · [Guide](docs/GUIDE.md) · [License](LICENSE)
+[Windows](#windows-x64) · [Ubuntu](#ubuntu-x64) · [Benchmarks](#benchmarks) · [Releases](https://github.com/OneSVD/onesvd/releases) · [Guide](docs/GUIDE.md) · [License](LICENSE)
 
 ## Install and run
 
-**Copy and paste one command** from the folder you want OneSVD to watch. Choose a dedicated folder because the browser can upload, move and delete real files.
+<a id="share-on-a-trusted-lan"></a>
+<a id="use-only-on-this-computer"></a>
 
 ### Windows x64
 
-Open **64-bit PowerShell as Administrator**, then switch to your folder, for example `Set-Location -LiteralPath 'D:\My files'`. Each command installs or updates a Windows service that starts before sign-in. To upgrade, use the same account, folder and port.
+Open **64-bit PowerShell as Administrator**, paste the command and follow the [setup wizard](install.ps1). Choose a dedicated folder you want to manage from the browser.
 
-#### Share on a trusted LAN
-
-**Access tokens are optional.** A fresh LAN install lets people on the selected subnet browse and download files without signing in. Use a trusted network because HTTP traffic is unencrypted.
-
-**Install the released EXE without a token prompt**
-
-```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OneSVD/onesvd/main/install.ps1'))) -Release -LAN
-```
-
-**Build from source without a token prompt**
-
-```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OneSVD/onesvd/main/install.ps1'))) -LAN
-```
-
-Open the printed URL and choose **+ → Lock web changes** to set a password for uploads, deletions and other changes. Browsing and downloading stay open. Until you set the password, anyone who can access the site can make changes or set the first password. To set it privately, [install locally](#use-only-on-this-computer) first, set the lock, then rerun with `-LAN`.
-
-**Already have an access token?** Reinstalling keeps it. To remove sign-in while keeping the web lock, run the following command in the same watched folder, using the same port.
-
-```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OneSVD/onesvd/main/install.ps1'))) -Release -LAN -ClearToken
-```
-
-For a source build, omit `-Release`. Clearing the token affects both the local and LAN URLs.
-
-<details>
-<summary>Require an access token to browse or download files</summary>
-
-Use `-PromptToken` to set or replace the token at a hidden prompt. The web changes password remains separate.
-
-**Download the released EXE with sign-in**
-
-```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OneSVD/onesvd/main/install.ps1'))) -Release -LAN -PromptToken
-```
-
-**Build from source with sign-in**
-
-```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OneSVD/onesvd/main/install.ps1'))) -LAN -PromptToken
-```
-
-</details>
-
-Run `onesvd status` to see the current LAN address. OneSVD limits its firewall rule to the service executable, port and selected subnet. If several networks are active, append `-Subnet '192.168.1.0/24'` with your actual network and prefix. [LAN setup](docs/GUIDE.md#use-a-trusted-lan)
-
-#### Use only on this computer
-
-These commands also switch a LAN service back to local access, remove its LAN firewall rule and keep any saved token. Append `-ClearToken` to remove sign-in.
-
-**Download the EXE for local access**
-
-```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OneSVD/onesvd/main/install.ps1'))) -Release
-```
-
-**Build from source for local access**
+Press **Enter** to accept the defaults and review your choices before installing. By default, the verified release runs as a Windows service at boot and serves the current folder on [this PC only](http://127.0.0.1:7777/).
 
 ```powershell
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OneSVD/onesvd/main/install.ps1')))
 ```
 
-Open [http://127.0.0.1:7777/](http://127.0.0.1:7777/). For a new local install, append `-PromptToken` to require a token. For a local process that ends at sign-out, append `-SessionOnly` in a regular PowerShell window.
+**Optional flags** — append an example to the command above. Flags skip the wizard unless you include `-Interactive`. Scripted installs build from source unless you specify `-Release` or `-Binary`.
 
-#### Choose a different folder or port
+| Example | What it does |
+| --- | --- |
+| `-Release` | Download the verified Windows EXE from GitHub |
+| `-Source` | Build from the verified Rust source |
+| `-Release -LAN` | Share on a trusted LAN without asking for a token |
+| `-Source -LAN -Subnet '192.168.1.0/24'` | Build locally and share on a specific subnet |
+| `-Release -LAN -PromptToken` | Set or replace the sign-in token at a hidden prompt |
+| `-Release -LAN -ClearToken` | Remove sign-in and keep the web changes password |
+| `-Release -Dir 'D:\My files' -Port 7778` | Watch another folder on a different port |
+| `-Release -SessionOnly` | Run locally until sign-out from a regular PowerShell window |
+| `-Interactive -Source -LAN` | Preset a source build and LAN access, then ask the remaining questions |
+| `-Source -Rebuild` | Recompile even if a matching build is installed |
+| `-Binary 'C:\Tools\onesvd.exe' -NoPathUpdate` | Use a local EXE and leave your saved PATH unchanged |
+| `-NonInteractive` | Use the original source build defaults without prompts |
 
-Append `-Dir 'D:\My files' -Port 7778` to a Windows command. Use an existing local folder available at boot and a different port for each service. Keep `-LAN` on future upgrades if you want to keep sharing.
-
-The [PowerShell installer](install.ps1) verifies SHA-256 checksums for the [released EXE](https://github.com/OneSVD/onesvd/releases/download/v0.1.6/onesvd-rust-windows-x64.exe) or [source](https://github.com/OneSVD/onesvd/tree/v0.1.6). It adds `%ProgramFiles%\OneSVD\bin` to your user PATH. Repeating an install with identical settings and executable keeps the running service.
+**Access tokens are optional.** [Upgrades](docs/SERVICE.md#windows) keep a saved token. To allow downloads and password-protect edits, start locally, choose **+ → Lock web changes**, then rerun setup for the same folder and port with [LAN access](docs/GUIDE.md#use-a-trusted-lan) enabled. Until you set the password, anyone with access can change files. Use a trusted network because HTTP is unencrypted.
 
 ### Ubuntu x64
 
-**Download and run locally** from a terminal with `curl` and `flock`.
+**Download and run locally** from the folder you want to watch. The command requires `curl` and `flock`.
 
 ```sh
 curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/OneSVD/onesvd/main/install.sh | sh
