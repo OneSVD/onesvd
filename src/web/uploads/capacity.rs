@@ -22,6 +22,7 @@ pub(in crate::web) struct StorageStats {
 
 pub(super) struct Capacity {
     root: PathBuf,
+    staging_volume: Option<PathBuf>,
     quota: Option<u64>,
     headroom: u64,
     pub(super) ttl: Duration,
@@ -128,9 +129,13 @@ fn quota_full() -> Error {
 }
 
 impl Capacity {
-    pub(super) fn new(root: &Path) -> io::Result<Self> {
+    pub(super) fn new(root: &Path, stage: Option<&Path>) -> io::Result<Self> {
         Ok(Self {
             root: root.to_owned(),
+            staging_volume: stage
+                .filter(|path| path.is_dir())
+                .or_else(|| root.parent())
+                .map(Path::to_owned),
             quota: Some(setting("ONESVD_QUOTA_BYTES", 0)?).filter(|q| *q > 0),
             headroom: setting("ONESVD_MIN_FREE_BYTES", 64 << 20)?,
             ttl: Duration::from_secs(setting("ONESVD_UPLOAD_TTL_SECS", 7 * 86400)?),
@@ -160,7 +165,7 @@ impl Capacity {
     fn available(&self) -> io::Result<u64> {
         let free = fs2::available_space(&self.root)?;
         // Staging lives in a sibling. A mount point can put it on another volume.
-        match self.root.parent() {
+        match self.staging_volume.as_deref() {
             Some(parent) => Ok(free.min(fs2::available_space(parent)?)),
             None => Ok(free),
         }

@@ -88,8 +88,12 @@ fn database_path(root: &Path, dir: &Path) -> io::Result<PathBuf> {
     builder.recursive(true).create(dir)?;
     let dir = dir.canonicalize()?;
     outside(&dir, &root)?;
+    Ok(dir.join(database_name(&root)))
+}
+
+pub(crate) fn database_name(root: &Path) -> String {
     let id = hex::encode(Sha256::digest(root.as_os_str().as_encoded_bytes()));
-    Ok(dir.join(format!("v1-{id}.sqlite3")))
+    format!("v1-{id}.sqlite3")
 }
 
 pub(crate) fn history_path(root: &Path) -> io::Result<PathBuf> {

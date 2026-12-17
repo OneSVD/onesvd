@@ -31,7 +31,9 @@ const USAGE: &str = "OneSVD — hash or serve a local directory
   onesvd-rust up    [same options as serve] PATH
   onesvd-rust tray  [--host IPv4] [--port 7777] PATH (Windows)
 
-Windows background instances:
+Windows services and background instances:
+  onesvd install-service [--port PORT] -- PATH   (Administrator)
+  onesvd remove-service [--port PORT]            (Administrator)
   onesvd start [--port PORT] [-- PATH]
   onesvd status | stop | restart | logs [--port PORT]
   onesvd list
@@ -63,7 +65,8 @@ fn run() -> io::Result<()> {
     let mode = args.next().unwrap_or_default();
     #[cfg(windows)]
     if let Some(
-        action @ ("start" | "stop" | "restart" | "status" | "logs" | "list" | "__instance"),
+        action @ ("start" | "stop" | "restart" | "status" | "logs" | "list" | "__instance"
+        | "install-service" | "remove-service" | "__service"),
     ) = mode.to_str()
     {
         return managed::run(action, args);

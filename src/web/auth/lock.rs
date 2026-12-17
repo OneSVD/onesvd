@@ -24,6 +24,24 @@ pub(super) struct WebLock {
 impl WebLock {
     pub(super) fn load(root: &Path, id: &str, configured: Option<[u8; 32]>) -> io::Result<Self> {
         let path = root.parent().map(|p| p.join(format!(".onesvd-lock-{id}")));
+        // A Windows service can write to the staging directory without having
+        // permission to create arbitrary files in the vault's parent.
+        #[cfg(windows)]
+        let path = match path {
+            Some(legacy) if !legacy.try_exists()? => {
+                let stage = legacy
+                    .parent()
+                    .unwrap()
+                    .join(format!(".onesvd-uploads-{id}"));
+                // Uploads::new has already rejected links and non-directories.
+                Some(if stage.is_dir() {
+                    stage.join("web.lock")
+                } else {
+                    legacy
+                })
+            }
+            path => path,
+        };
         let verifier = OnceLock::new();
         if let Some(key) = configured {
             verifier.get_or_init(|| Verifier::Configured(key));

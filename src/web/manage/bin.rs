@@ -25,7 +25,7 @@ async fn directory(root: &Path, root_id: &str, create: bool) -> Result<PathBuf> 
         .parent()
         .ok_or_else(|| bad("recycle bin requires a parent directory"))?
         .join(format!(".onesvd-trash-{root_id}"));
-    if create {
+    if create && !fs::try_exists(&base).await? {
         let result = {
             #[cfg(unix)]
             {

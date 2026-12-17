@@ -88,15 +88,16 @@ pub(super) struct Uploads {
 
 impl Uploads {
     pub(super) fn new(root: &Path, root_id: &str) -> io::Result<Self> {
+        let stage = root
+            .parent()
+            .map(|dir| dir.join(format!(".onesvd-uploads-{root_id}")));
         let uploads = Self {
-            stage: root
-                .parent()
-                .map(|dir| dir.join(format!(".onesvd-uploads-{root_id}"))),
+            capacity: Capacity::new(root, stage.as_deref())?,
+            stage,
             active: Mutex::new(HashMap::new()),
             tx: watch::channel(json!({"kind":"uploads","uploads":[]}).to_string()).0,
             locks: (0..256).map(|_| AsyncMutex::new(())).collect(),
             publishing: AsyncMutex::new(()),
-            capacity: Capacity::new(root)?,
             digests: Digests::default(),
         };
         uploads.sweep(true)?;
@@ -181,10 +182,12 @@ impl Uploads {
             builder.mode(0o700);
             builder
         };
-        match builder.create(dir).await {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(e.into()),
+        if !fs::try_exists(dir).await? {
+            match builder.create(dir).await {
+                Ok(()) => {}
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e.into()),
+            }
         }
         let meta = fs::symlink_metadata(dir).await?;
         if !meta.is_dir() || files::link(&meta) {

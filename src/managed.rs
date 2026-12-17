@@ -1,5 +1,5 @@
-//! Per-user, loopback-only Windows background instances. The server owns its
-//! lifetime lock. Its PID is for display only and is never used to stop it.
+//! Windows service control and compatibility with per-user session processes.
+//! A PID is for display only and is never used to stop a server.
 use crate::{invalid, web, Shared};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -16,6 +16,10 @@ use std::{
 };
 use uuid::Uuid;
 mod launch;
+mod machine;
+mod permissions;
+mod scm;
+mod service_host;
 
 const WAIT: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_millis(75);
@@ -257,17 +261,17 @@ impl Slot {
             }
         })
     }
+}
 
-    fn logs(&self) -> io::Result<()> {
-        let mut file = File::open(self.path("log"))?;
-        file.seek(SeekFrom::Start(
-            file.metadata()?.len().saturating_sub(32768),
-        ))?;
-        let mut bytes = Vec::new();
-        file.read_to_end(&mut bytes)?;
-        print!("{}", String::from_utf8_lossy(&bytes));
-        Ok(())
-    }
+fn logs(path: &Path) -> io::Result<()> {
+    let mut file = File::open(path)?;
+    file.seek(SeekFrom::Start(
+        file.metadata()?.len().saturating_sub(32768),
+    ))?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    print!("{}", String::from_utf8_lossy(&bytes));
+    Ok(())
 }
 
 fn port_number(value: &str) -> io::Result<u16> {
@@ -288,6 +292,20 @@ fn validate_root(base: &Path, root: &Path) -> io::Result<()> {
 }
 
 pub(crate) fn run(action: &str, mut args: impl Iterator<Item = OsString>) -> io::Result<()> {
+    // A boot service has no interactive user's profile. Enter the dispatcher
+    // before inspecting per-user state or creating any runtime threads.
+    if action == "__service" {
+        let port = port_number(&args.next().unwrap_or_default().to_string_lossy())?;
+        if args.next().is_some() {
+            return Err(invalid("invalid service arguments"));
+        }
+        return machine::dispatch(port);
+    }
+    if matches!(action, "install-service" | "remove-service") && !permissions::is_admin()? {
+        return Err(invalid(
+            "Run PowerShell as Administrator to install or remove a Windows service.",
+        ));
+    }
     let profile = env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
@@ -330,7 +348,7 @@ pub(crate) fn run(action: &str, mut args: impl Iterator<Item = OsString>) -> io:
                 println!("{}", crate::USAGE);
                 return Ok(());
             }
-            "--" if action == "start" && folder.is_none() => {
+            "--" if matches!(action, "start" | "install-service") && folder.is_none() => {
                 folder = Some(PathBuf::from(
                     args.next().ok_or_else(|| invalid("missing folder"))?,
                 ));
@@ -338,7 +356,11 @@ pub(crate) fn run(action: &str, mut args: impl Iterator<Item = OsString>) -> io:
                     return Err(invalid("choose one folder"));
                 }
             }
-            value if action == "start" && !value.starts_with('-') && folder.is_none() => {
+            value
+                if matches!(action, "start" | "install-service")
+                    && !value.starts_with('-')
+                    && folder.is_none() =>
+            {
                 folder = Some(PathBuf::from(arg))
             }
             _ => return Err(invalid("invalid management arguments (see onesvd --help)")),
@@ -361,10 +383,14 @@ pub(crate) fn run(action: &str, mut args: impl Iterator<Item = OsString>) -> io:
         thread::sleep(POLL);
     };
     if action == "list" {
+        let services = machine::list()?;
         for entry in fs::read_dir(&dir)? {
             let path = entry?.path();
             if path.extension().is_some_and(|ext| ext == "json") {
                 let port = port_number(&path.file_stem().unwrap().to_string_lossy())?;
+                if services.contains(&port) {
+                    continue;
+                }
                 let slot = Slot {
                     dir: dir.clone(),
                     port,
@@ -379,12 +405,29 @@ pub(crate) fn run(action: &str, mut args: impl Iterator<Item = OsString>) -> io:
     let last = dir.join("last");
     let port = match port {
         Some(port) => port,
+        None if action == "install-service" => 7777,
         None if last.try_exists()? => port_number(&fs::read_to_string(&last)?)?,
         None => 7777,
     };
     let slot = Slot { dir, port };
+    if action == "install-service" {
+        let root = folder.ok_or_else(|| invalid("provide a service folder"))?;
+        machine::install(&slot, root)?;
+        return save(&last, port.to_string().as_bytes());
+    }
+    if machine::manage(action, port, folder.as_deref())? {
+        if action == "start" || action == "restart" {
+            save(&last, port.to_string().as_bytes())?;
+        }
+        return Ok(());
+    }
+    if action == "remove-service" {
+        return Err(invalid(format!(
+            "no OneSVD service installed on port {port}"
+        )));
+    }
     if action == "logs" {
-        return slot.logs();
+        return logs(&slot.path("log"));
     }
     let state = slot.state()?;
     if action == "start" || action == "restart" {

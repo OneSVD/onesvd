@@ -100,6 +100,10 @@ pub async fn serve(network: network::Network, root: PathBuf, shared: Shared) -> 
     serve_ready(network, root, shared, || Ok(())).await
 }
 
+pub(crate) fn vault_id(root: &Path) -> String {
+    hex::encode(&Sha256::digest(root.to_string_lossy().as_bytes())[..8])
+}
+
 // A managed launch only succeeds after binding and initializing the vault.
 pub(crate) async fn serve_ready(
     network: network::Network,
@@ -109,7 +113,7 @@ pub(crate) async fn serve_ready(
 ) -> io::Result<()> {
     let listener = tokio::net::TcpListener::bind(network.bind).await?;
     let root = root.canonicalize()?;
-    let root_id = hex::encode(&Sha256::digest(root.to_string_lossy().as_bytes())[..8]);
+    let root_id = vault_id(&root);
     let app = Arc::new(Server {
         uploads: uploads::Uploads::new(&root, &root_id)?,
         frames: live::frames(&shared),
