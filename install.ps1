@@ -6,6 +6,7 @@ param(
     [switch]$LAN,
     [ValidateNotNullOrEmpty()][string]$Subnet,
     [switch]$PromptToken,
+    [switch]$ClearToken,
     [switch]$SessionOnly,
     [switch]$NoPathUpdate,
     [switch]$Release,
@@ -14,10 +15,10 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$version = '0.1.5'
-$sourceCommit = '708baadd8b2bdd8d38ac1046a6dfa8c6fcd1ddff'
-$releaseHash = '94f81c7a5810779f411c5f78e66af238fc078d9e7fc52cc2d879612bd3546bd5'
-$sourceHash = '59f74a65171ffc2b24df68a65902817974f3df208a6362ae26215d0eb842c46d'
+$version = '0.1.6'
+$sourceCommit = '22dd73e43fc38907792067a4047b96410fbf0a90'
+$releaseHash = '1d95676e8947f9b3c16ff257266eb111126860a9f0340430a1f167e222e3f50a'
+$sourceHash = 'c57de942e95b3f98b66199fda2b32ff42a8355ef4100c1e81d4b0c6102d917fe'
 
 function Get-OneSvdHash($InputData) {
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -181,6 +182,10 @@ function Test-OneSvdPath([string]$Location) {
     }
 }
 
+if ($ClearToken -and ($PromptToken -or $env:ONESVD_TOKEN -or $env:ONESVD_TOKEN_SHA256)) {
+    throw 'Use -ClearToken without -PromptToken, ONESVD_TOKEN or ONESVD_TOKEN_SHA256.'
+}
+if ($ClearToken -and $SessionOnly) { throw 'Use -ClearToken with a Windows service. Remove -SessionOnly.' }
 if ($SessionOnly -and $LAN) { throw 'Use -LAN with a Windows service. Remove -SessionOnly.' }
 if ($Subnet -and !$LAN) { throw 'Use -Subnet together with -LAN.' }
 if (!$SessionOnly) {
@@ -220,6 +225,9 @@ Test-OneSvdPath $receipt
 if ($LAN) {
     $lanNetwork = Get-OneSvdLanSubnet -Subnet $Subnet
     Write-Host "Selected $lanNetwork for LAN access. Use only on a trusted network. OneSVD uses plain HTTP."
+    if (!$PromptToken -and !$env:ONESVD_TOKEN -and !$env:ONESVD_TOKEN_SHA256) {
+        Write-Host 'Without an access token, anyone on this subnet can read files. Use + > Lock web changes to protect uploads and deletions.'
+    }
 }
 if ($Release) {
     if ($Binary -or $Rebuild) { throw 'Use -Release on its own without -Binary or -Rebuild.' }
@@ -311,10 +319,11 @@ try {
         }
         if ($SessionOnly) {
             & $exe start --port $Port -- $vault
-        } elseif ($LAN) {
-            & $exe install-service --port $Port --lan-subnet $lanNetwork -- $vault
         } else {
-            & $exe install-service --port $Port -- $vault
+            $serviceOptions = @()
+            if ($LAN) { $serviceOptions += @('--lan-subnet', $lanNetwork) }
+            if ($ClearToken) { $serviceOptions += '--clear-token' }
+            & $exe install-service --port $Port @serviceOptions -- $vault
         }
         if ($LASTEXITCODE) { throw "OneSVD could not start on port $Port. Run onesvd list or choose -Port." }
     } finally {

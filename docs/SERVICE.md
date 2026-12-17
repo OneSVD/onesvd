@@ -8,7 +8,7 @@ The [Windows quickstart](../README.md#windows-x64) installs an automatic Windows
 
 Use **Run as administrator** with 64-bit PowerShell under the account that owns the instance. Choose an existing local folder available before sign-in, outside Windows and Program Files. Avoid mapped drives, cloud placeholders, junctions, symbolic links and encrypted files that need your user profile. Check `Get-Location` or specify the folder explicitly with `-Dir 'D:\My files'`.
 
-Choose a [Windows quickstart](../README.md#windows-x64). Building from source and downloading with `-Release` both register and start `OneSVD-<port>` with the Windows Service Control Manager. The default port is 7777. Append `-Port 7778` for another vault or `-PromptToken` to set an access token. By default, the service listens only on `127.0.0.1` and uses four file readers. To share the vault on a [trusted LAN](#lan-access-and-windows-firewall), use `-LAN -PromptToken`. Use `-SessionOnly` in a regular PowerShell window for a [per-user process](GUIDE.md#run-only-during-your-windows-session) that ends at sign-out.
+Choose a [Windows quickstart](../README.md#windows-x64). Building from source and downloading with `-Release` both register and start `OneSVD-<port>` with the Windows Service Control Manager. The default port is 7777. Append `-Port 7778` for another vault. By default, the service listens only on `127.0.0.1` and uses four file readers. To share the vault on a [trusted LAN](#lan-access-and-windows-firewall), review the [access settings](#access-tokens-and-web-changes) before adding `-LAN`. Use `-SessionOnly` in a regular PowerShell window for a [per-user process](GUIDE.md#run-only-during-your-windows-session) that ends at sign-out.
 
 Close the installer shell. As the same user in an ordinary PowerShell window, check the running instance and Windows startup setting.
 
@@ -21,9 +21,23 @@ Get-Service -Name OneSVD-7777 | Select-Object Name,Status,StartType
 
 Expect `Running` and `Automatic`. Open [the explorer](http://127.0.0.1:7777/) and check **Watched folder** in **Integrity & hash history**. Windows starts the service before sign-in on subsequent boots. The account that installed it can run `onesvd stop --port 7777`, `onesvd start --port 7777` and `onesvd restart --port 7777` without elevation. Stopping the service leaves automatic startup enabled.
 
+### Access tokens and web changes
+
+As of v0.1.6, a fresh Windows service allows browsing and downloads without sign-in unless you supply an access token. This applies to both local and LAN access. Upgrading the same folder and port keeps any saved token, including one set in v0.1.5.
+
+| Goal | Local service | LAN service |
+| --- | --- | --- |
+| Keep the current sign-in setting | Use the local quickstart as written | `-LAN` |
+| Set or replace the token at a hidden prompt | `-PromptToken` | `-LAN -PromptToken` |
+| Remove the saved token and allow browsing without sign-in | `-ClearToken` | `-LAN -ClearToken` |
+
+These options work with source builds and `-Release`. For example, `-Release -LAN -ClearToken` keeps LAN access enabled and removes sign-in on both addresses. `-ClearToken` is service-only and cannot be combined with `-PromptToken`, `-SessionOnly`, `ONESVD_TOKEN` or `ONESVD_TOKEN_SHA256`. Leave both token environment variables unset when relying on the saved setting.
+
+The [web changes password](GUIDE.md#lock-web-changes) is independent of the access token. Clearing the token leaves the password intact. Until you set that password, anyone who can open the explorer can change files or set the first password. For the safest setup, start the service locally, open **+ → Lock web changes** on the host, set the password, then rerun the installer with `-LAN`.
+
 ### LAN access and Windows Firewall
 
-Starting with v0.1.5, the Windows service supports [LAN access](GUIDE.md#use-a-trusted-lan). The service keeps its loopback listener and adds a second listener on the selected IPv4 address and the same port. Both use the same access token. `-LAN` requires a saved or supplied token. Use `-LAN -PromptToken` to set or replace it. `-SessionOnly` does not support `-LAN`.
+With [LAN access](GUIDE.md#use-a-trusted-lan), the service keeps its loopback listener and adds a second listener on the selected IPv4 address and the same port. Both share the same sign-in setting. `-SessionOnly` does not support `-LAN`. Foreground LAN servers and the legacy Task Scheduler scripts still require a token for LAN access.
 
 The installer looks for one private IPv4 subnet on a connected physical Ethernet or Wi-Fi adapter with a default route. The entire subnet must lie within `10.0.0.0/8`, `172.16.0.0/12` or `192.168.0.0/16`. If there are several networks or the intended adapter has no default route, add `-Subnet '192.168.1.0/24'` to `-LAN`. Use the exact network and prefix of the active adapter. Only one eligible address may match.
 
@@ -41,7 +55,7 @@ $rule | Get-NetFirewallPortFilter | Select-Object Protocol,LocalPort
 $rule | Get-NetFirewallAddressFilter | Select-Object LocalAddress,RemoteAddress
 ```
 
-To switch back to local access, rerun the installer for the same folder and port without `-LAN` or `-Subnet`. This removes the service's firewall rule and retains the access token.
+To switch back to local access, rerun the installer for the same folder and port without `-LAN` or `-Subnet`. This removes the service's firewall rule and retains any saved access token unless you include `-ClearToken`.
 
 ### Account and files
 
@@ -54,7 +68,7 @@ Each port has its own virtual account, for example `NT SERVICE\OneSVD-7777`. Ins
 | `services\<port>\service.json` | Owner, watched folder, optional LAN subnet, token and lock digests, and limits |
 | `services\<port>\data` | `service.log`, hash cache and integrity history |
 
-Keep `service.json` private. To change the access token, rerun the installer with `-PromptToken`. To adjust [storage and verification defaults](GUIDE.md#storage-and-cleanup), set the environment variables before rerunning it. The service keeps its cache in `data\cache`.
+Keep `service.json` private. To adjust [storage and verification defaults](GUIDE.md#storage-and-cleanup), set the environment variables before rerunning the installer. The service keeps its cache in `data\cache`.
 
 ### Migrate, upgrade or remove
 

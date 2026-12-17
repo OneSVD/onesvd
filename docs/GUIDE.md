@@ -69,19 +69,24 @@ Cleanup runs on startup and periodically while serving. Partials from older vers
 
 ## Use a trusted LAN
 
-OneSVD uses plain HTTP. Anyone who can observe the traffic can read credentials and files. Enable LAN access only on a network you trust. Set a separate [web changes password](#lock-web-changes) before sharing the access token if you want to limit who can edit the vault.
+OneSVD uses plain HTTP. Anyone who can observe the traffic can read credentials and files. Enable LAN access only on a network you trust.
 
 ### Windows service
 
-1. Connect the PC to your trusted Wi-Fi or Ethernet network. In an elevated 64-bit PowerShell window, open the folder to share.
-2. Run one of the [Windows LAN quickstarts](../README.md#share-on-a-trusted-lan). Both the released EXE and the source build accept `-LAN -PromptToken`. Enter a strong access token at the hidden prompt.
-3. Run `onesvd status --port 7777`. On the other device, open the **LAN** URL it reports and sign in with that token. On the server PC, you can still use `http://127.0.0.1:7777/` with the same token.
+Starting with v0.1.6, a fresh Windows service installed with `-LAN` lets anyone on the allowed subnet browse and download files without signing in. **Until you lock web changes, anyone with access can also upload, delete files or set the first password.**
+
+For the safest setup, protect edits before enabling LAN access.
+
+1. In an elevated 64-bit PowerShell window, open the folder to share and run a [local quickstart](../README.md#use-only-on-this-computer).
+2. On the server PC, open [the explorer](http://127.0.0.1:7777/) and choose **+ → Lock web changes**. [Set a password](#lock-web-changes) for uploads, deletion and other edits.
+3. Connect to your trusted Wi-Fi or Ethernet network. Run a [Windows LAN quickstart](../README.md#share-on-a-trusted-lan) for the same folder and port. Use `-LAN` for the source build or `-Release -LAN` for the released EXE. Add `-PromptToken` if you also want to require sign-in for browsing.
+4. Run `onesvd status --port 7777`. On the other device, open the **LAN** URL it reports. The server PC can still use `http://127.0.0.1:7777/`.
 
 If the installer finds multiple networks, add `-Subnet '192.168.1.0/24'`, replacing the example with the exact network and prefix you want. If the PC gets a new IP on that subnet, check `onesvd status --port 7777` again for the new URL.
 
-On later installs for the same folder and port, keep `-LAN` and omit `-PromptToken` to reuse the saved token. If none is saved, the installer asks you to rerun with `-PromptToken`. LAN access requires a Windows service, so omit `-SessionOnly`.
+Upgrading a service for the same folder and port keeps any saved access token. Append `-PromptToken` to set or replace it at a hidden prompt. To remove the sign-in requirement, append `-ClearToken`, for example `-Release -LAN -ClearToken`. The web changes password stays in place. See [Windows service access settings](SERVICE.md#access-tokens-and-web-changes) for the supported combinations.
 
-To return to local access, run a [local quickstart](../README.md#use-only-on-this-computer) for the same folder and port without `-LAN` or `-Subnet`. This removes the [OneSVD firewall rule](SERVICE.md#lan-access-and-windows-firewall) and keeps the token.
+To return to local access, run a [local quickstart](../README.md#use-only-on-this-computer) for the same folder and port without `-LAN` or `-Subnet`. This removes the [OneSVD firewall rule](SERVICE.md#lan-access-and-windows-firewall) and keeps any saved token unless you include `-ClearToken`.
 
 ### Foreground server
 

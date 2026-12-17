@@ -47,8 +47,8 @@ main() {
         sha=$(digest "$binary")
     else
         [ "$(uname -sm)" = 'Linux x86_64' ] || die 'Use --binary for this platform.'
-        url=https://github.com/OneSVD/onesvd/releases/download/v0.1.5/onesvd-rust-linux-x64
-        sha=1d95c1d94efae626174158cccd76dc32421e0bf7967d4d42e3d3971cc22d55ad
+        url=https://github.com/OneSVD/onesvd/releases/download/v0.1.6/onesvd-rust-linux-x64
+        sha=3d2e2666c0a2494a8e29b5093f0a7ce113a9145430b4aefc97144e664ffce86a
     fi
 
     old_mask=$(umask)

@@ -48,7 +48,8 @@ try {
     await page.fill("[name=token]",token);
     await button(page,"Sign in").click();
   } else {
-    assert.equal(await page.locator("[name=token]").count(),0);
+    // The explorer includes a hidden dialog for a future sign-in requirement.
+    assert.equal(await page.locator("[name=token]:visible").count(),0);
     assert.equal((await page.request.get(origin+"/api/tree")).status(),200);
   }
   await page.locator(".enhanced").waitFor();

@@ -132,7 +132,17 @@ def check_service_requires_admin(run, shell, data):
         function Invoke-WebRequest { throw 'Unexpected download before checking privileges' }
         function Start-Process { throw 'Unexpected process launch before checking privileges' }
         $install = [scriptblock]::Create([IO.File]::ReadAllText($env:TEST_SCRIPT))
-        foreach ($options in @(@{}, @{Release=$true}, @{LAN=$true;PromptToken=$true}, @{Release=$true;LAN=$true;PromptToken=$true})) {
+        foreach ($options in @(@{ClearToken=$true;PromptToken=$true}, @{ClearToken=$true;SessionOnly=$true})) {
+            try {
+                & $install -NoPathUpdate -Port $env:TEST_PORT @options
+                throw 'Installer accepted conflicting access options'
+            } catch {
+                if ($_.Exception.Message -notlike '*Use -ClearToken*') { throw }
+            }
+        }
+        foreach ($options in @(@{}, @{Release=$true}, @{LAN=$true}, @{Release=$true;LAN=$true},
+            @{LAN=$true;PromptToken=$true}, @{Release=$true;LAN=$true;PromptToken=$true},
+            @{LAN=$true;ClearToken=$true}, @{Release=$true;LAN=$true;ClearToken=$true})) {
             try {
                 & $install -NoPathUpdate -Port $env:TEST_PORT @options
                 throw 'Service installation succeeded without elevation'
