@@ -70,7 +70,13 @@ fn run() -> io::Result<()> {
     }
     let hash = match mode.to_str() {
         Some("--version" | "-V") => {
-            println!("OneSVD {}", env!("CARGO_PKG_VERSION"));
+            let commit = env!("ONESVD_COMMIT");
+            let build = if commit.is_empty() {
+                "local build"
+            } else {
+                commit
+            };
+            println!("OneSVD {} ({build})", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
         Some("" | "--help" | "-h" | "help") => {

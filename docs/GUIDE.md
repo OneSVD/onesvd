@@ -20,6 +20,7 @@ The CLI manages only the local background servers it starts. Use `onesvd serve .
 
 ## Using the explorer
 
+- The bottom-right footer shows the first seven characters of the Git commit used to build the running server. Hover over it for the full hash or open **•••** to view that commit on GitHub. On narrow screens, use **•••**. Builds without Git metadata show **local build**.
 - Open **Integrity & hash history** with the shield icon to see the **Watched folder** on the server. Choose **Copy** for its full path. It stays the same as you browse subfolders.
 - Choose **+** for files, folder uploads or a new folder. You can also drop files or folders into the explorer. Folder selection depends on browser support.
 - Choose **+ → Lock web changes** to [set a password](#lock-web-changes) for uploads, deletion and other edits. The padlock opens the unlock prompt.

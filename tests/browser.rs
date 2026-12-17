@@ -110,6 +110,15 @@ fn browser_login_files_and_sign_out_without_javascript() {
     assert!(cache.contains(r#""hashed_files":0"#), "{cache}");
     let home = request("GET /", cookie, "", 200);
     assert!(!home.contains("watched-path") && !home.contains("資料"));
+    let commit = env!("ONESVD_COMMIT");
+    if commit.is_empty() {
+        assert!(home.contains("OneSVD · Rust · local build"));
+        assert!(!home.contains("github.com/OneSVD/onesvd/commit/"));
+    } else {
+        assert!(home.contains(&format!(">OneSVD · Rust · {}</span>", &commit[..7])));
+        assert!(home.contains(&format!("title=\"{commit}\"")));
+        assert!(home.contains(&format!("https://github.com/OneSVD/onesvd/commit/{commit}")));
+    }
     let report = request("GET /api/integrity", cookie, "", 200);
     let report: serde_json::Value =
         serde_json::from_str(report.split_once("\r\n\r\n").unwrap().1).unwrap();

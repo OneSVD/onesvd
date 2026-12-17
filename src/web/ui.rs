@@ -406,6 +406,16 @@ fn listing(node: &Node, params: &Params) -> String {
 }
 
 fn statusbar(app: &Server, node: &Node, snapshot: &Snapshot, signed_in: bool) -> String {
+    let commit = env!("ONESVD_COMMIT");
+    let short = commit.get(..7).unwrap_or("local build");
+    let build = format!("OneSVD · Rust · {short}");
+    let commit_link = if commit.is_empty() {
+        String::new()
+    } else {
+        format!(
+            r#"<a class="info-export-opt build-commit" href="https://github.com/OneSVD/onesvd/commit/{commit}" target="_blank" rel="noopener noreferrer">View commit {short} on GitHub</a>"#
+        )
+    };
     let count = node.children.len();
     let disk = live::disk(app).unwrap_or_default();
     let disk = &disk["disk"];
@@ -475,7 +485,7 @@ fn statusbar(app: &Server, node: &Node, snapshot: &Snapshot, signed_in: bool) ->
     <button class="sb-watcher is-{state}" aria-label="Watcher" aria-expanded="false"><span class="sb-watcher-ic">{}</span><span class="sb-watcher-pop"><span class="sb-pop-row"><span class="sb-pop-k">Watcher</span><span class="sb-pop-v" id="watch-state">{state}</span></span><span id="watch-log">{detail}</span></span></button>
     <button class="integrity-open js" title="Integrity checks and hash history" aria-label="Integrity checks and hash history">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2 21 6v6q0 6-9 10-9-4-9-10V6Z"/><path d="m8 12 3 3 5-6"/></svg><span>Integrity</span></button>
-    <details class="sb-version"><summary aria-label="Vault options"><span class="connection">OneSVD · Rust</span><span class="options">•••</span></summary>
+    <details class="sb-version"><summary aria-label="Vault options"><span class="connection" data-build="{build}" title="{commit}">{build}</span><span class="options">•••</span></summary>
     <div class="info-export-menu"><span class="info-export-head">{} files · {} folders · {}</span>{startup}
     <button class="info-export-opt js" data-copy="{}">Copy root hash</button>
     <button class="info-export-opt js" data-integrity>Integrity &amp; hash history</button>
@@ -484,7 +494,7 @@ fn statusbar(app: &Server, node: &Node, snapshot: &Snapshot, signed_in: bool) ->
     <a class="info-export-opt" href="/zip?path={dir}">Download folder ZIP</a>
     <a class="info-export-opt" href="/api/tree" target="_blank" rel="noopener">Tree JSON</a>
     <a class="info-export-opt" href="/?dir={dir}" data-refresh>Refresh</a>
-    {signout}</div></details></footer>"#,
+    {commit_link}{signout}</div></details></footer>"#,
         if count == 1 { "" } else { "s" },
         size(bytes(node)),
         icon("Disk"),

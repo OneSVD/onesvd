@@ -584,6 +584,7 @@ dialog.modal::backdrop { background: rgba(0,0,0,.65); backdrop-filter: blur(5px)
 .sb-version { position: relative; }
 .sb-version .info-export-menu { top: auto; bottom: calc(100% + 10px); width: min(305px,90vw); max-width: none; }
 .sb-version summary { display: flex; align-items: center; gap: 9px; }
+.sb-version .connection { white-space: nowrap; }
 .sb-version summary:hover, .sb-version[open] summary { color: var(--accent); }
 .sb-version .options { color: var(--muted); }
 .sb-version .info-export-opt, .startup { padding: 8px 10px; }

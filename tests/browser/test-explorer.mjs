@@ -80,6 +80,22 @@ try {
   const close = async () => page.locator("dialog[open] .modal-close").last().click();
   const report = async () => (await page.request.get(origin+"/api/integrity")).json();
   await login();
+  const label = page.locator(".sb-version .connection");
+  const commit = await label.getAttribute("title");
+  const build = "OneSVD · Rust · " + (commit ? commit.slice(0,7) : "local build");
+  if (commit) assert.match(commit,/^[0-9a-f]{40}([0-9a-f]{24})?$/);
+  for (const width of [1280, 680]) {
+    await page.setViewportSize({width,height:790});
+    assert.ok(await label.isVisible());
+    assert.equal(await label.innerText(),build);
+    assert.ok(await page.locator(".statusbar").evaluate(el=>el.scrollWidth<=el.clientWidth));
+  }
+  await page.evaluate(() => {
+    document.querySelector(".connection").textContent = "Reconnecting…";
+    window.dispatchEvent(new Event("online"));
+  });
+  await label.filter({hasText:build}).waitFor();
+  await page.setViewportSize({width:390,height:790});
   const watched = await realpath(vault);
   const copyPath = "Copy watched folder path";
   const checkPathHidden = async () => {
@@ -128,6 +144,11 @@ try {
   await saveLink(page.locator(".fm-result a").filter({hasText:nested}),nested,payload);
   await close();
   await page.click(".sb-version summary");
+  if (commit) {
+    const link = page.locator(".sb-version .build-commit");
+    assert.ok(await link.isVisible());
+    assert.equal(await link.getAttribute("href"),"https://github.com/OneSVD/onesvd/commit/"+commit);
+  }
   await page.click(".sb-version [data-bandwidth]");
   await page.fill("#bandwidth input","256");
   await button("Apply").click();
@@ -139,6 +160,7 @@ try {
   assert.ok(Date.now()-started>=1800,"configured bandwidth limit was exceeded");
   await row("Copies").locator(".folder-link").click();
   await page.waitForSelector('#view[data-dir="Copies"]');
+  assert.equal(await label.textContent(),build);
   await openIntegrity();
   await close();
   await checkPathHidden();

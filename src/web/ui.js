@@ -379,13 +379,17 @@
     else document.body.append(stack);
     stack.classList.toggle("bl-stack--graph",!!graph);
   }
+  function showConnection(message) {
+    const label = $(".connection");
+    label.textContent = message || label.dataset.build;
+  }
   function setupView() {
     updateLock();
     queue.setDir(cwd());
     incoming();
     const crumbs = $(".crumbs");
     if (crumbs) crumbs.scrollLeft = crumbs.scrollWidth;
-    $(".connection").textContent = disconnected ? "Reconnecting…" : "OneSVD · Rust";
+    showConnection(disconnected ? "Reconnecting…" : "");
     window.dispatchEvent(new Event("onesvd:view"));
     positionTransfers();
   }
@@ -592,15 +596,15 @@
       if (!response.ok) throw new Error("offline");
       update(await response.json());
       refreshLock();
-      if (disconnected) $(".connection").textContent = "Refreshing every 5s";
-    } catch { $(".connection").textContent = "Reconnecting…"; }
+      if (disconnected) showConnection("Refreshing every 5s");
+    } catch { showConnection("Reconnecting…"); }
   }
   function reconnect() {
     eventSource?.close();
     clearInterval(poll);
     function fallback() {
       disconnected = true;
-      $(".connection").textContent = "Reconnecting…";
+      showConnection("Reconnecting…");
       clearInterval(poll);
       poll = setInterval(status,5000);
       status();
@@ -611,7 +615,7 @@
       refreshLock();
       clearInterval(poll);
       disconnected = false;
-      $(".connection").textContent = "OneSVD · Rust";
+      showConnection();
     };
     eventSource.onmessage = e => update(JSON.parse(e.data));
     eventSource.onerror = fallback;
