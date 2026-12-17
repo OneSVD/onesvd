@@ -1,0 +1,233 @@
+/* Server-rendered view remains usable without scripts or a live API. */
+.mg {
+    --arm: clamp(24px,4vw,46px);
+    --wire: #416b5e;
+    background: #090d0f radial-gradient(#20302f 0.8px,transparent 1px) 0 0/18px 18px;
+    border: 1px solid #243131;
+    border-radius: 16px;
+    color: #f3faf7;
+    font: 14px/1.45 system-ui,sans-serif;
+}
+.mg * { box-sizing: border-box }
+.mg a,.mg summary { color: #4fe3af; cursor: pointer; text-decoration: none }
+.mg a:hover,.mg summary:hover { text-decoration: underline }
+.mg :is(a,summary):focus-visible { outline: 2px solid #4fe3af; outline-offset: 3px }
+.mg svg { flex: none; fill: none; stroke: currentColor; stroke-linejoin: round; stroke-linecap: round; stroke-width: 1.6 }
+.mg code { display: block; background: none; color: #9bada9; font: 13px/1.55 ui-monospace,Consolas,monospace; padding: 0 }
+.mg-map { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.18fr); gap: calc(2 * var(--arm)); align-items: center; padding: clamp(18px,4vw,48px) }
+.mg-focus { position: relative; padding: 20px; background: linear-gradient(135deg,#122822,#101a1a); border: 1px solid #378869; border-radius: 14px; box-shadow: 0 8px 40px #0003 }
+.mg-focus::after { content: ""; position: absolute; top: 50%; left: 100%; width: calc(var(--arm) + 1px); height: 1px; background: var(--wire) }
+.mg-name { color: #4fe3af; display: flex; gap: 10px; align-items: center; font-size: 17px; font-weight: 600; overflow-wrap: anywhere }
+.mg-focus > code { color: #e0f7ee; overflow-wrap: anywhere; user-select: all; max-width: 32ch; margin: 14px 0 }
+.mg-count,.mg-more { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; color: #9bada9; font-size: 13px }
+.mg-up { font-size: 13px; overflow-wrap: anywhere; padding-bottom: 12px; border-bottom: 1px solid #28453d; margin-bottom: 16px }
+.mg-up summary { margin-top: 6px; color: #9bada9 }
+.mg-up details a { display: block; padding: 6px 0 0 14px }
+.mg-edges { list-style: none; margin: 0; padding: 0 }
+.mg-edges li { position: relative; margin: 0; padding: 5px 0 }
+.mg-edges li::before,.mg-edges li::after { content: ""; position: absolute; left: calc(-1 * var(--arm)); background: var(--wire) }
+.mg-edges li::before { top: 50%; width: var(--arm); height: 1px }
+.mg-edges li::after { top: 0; bottom: 0; width: 1px }
+.mg-edges li:first-child::after { top: 50% }
+.mg-edges li:last-child::after { bottom: 50% }
+.mg .mg-leaf,.mg-edges p { display: flex; align-items: center; gap: 14px; position: relative; padding: 11px 15px; border-radius: 11px; border: 1px solid #243131; background: #111719; color: #9bada9; margin: 0 }
+.mg .mg-leaf::before { content: ""; position: absolute; left: -4px; top: calc(50% - 3px); width: 7px; height: 7px; background: #090d0f; border: 1px solid #548575; border-radius: 50%; box-sizing: border-box }
+.mg .mg-leaf:hover,.mg .mg-leaf:focus-visible { border-color: #378869; text-decoration: none; background: #12221e }
+.mg .mg-leaf:hover::before,.mg .mg-folder::before { background: #4fe3af }
+.mg .mg-folder svg:first-child,.mg .mg-leaf:hover svg { color: #4fe3af }
+.mg-leaf > span { min-width: 0; flex: 1 }
+.mg-leaf bdi { display: block; color: #f3faf7; font-weight: 550; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.mg-leaf code { overflow-wrap: anywhere; font-size: 12px }
+.mg-more { background: #111719; padding: 14px 20px; border-radius: 0 0 16px 16px; border-top: 1px solid #243131 }
+.mg-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+@media (max-width: 740px) {
+    .mg-map { display: block; padding: 14px }
+    .mg-focus { padding: 16px }
+    .mg-focus::after { top: 100%; left: 14px; height: 16px; width: 1px }
+    .mg-edges { --arm: 17px; padding: 15px 0 0 32px }
+    .mg-edges li:first-child::after { top: 0 }
+    .mg .mg-leaf { padding: 10px 12px; gap: 9px }
+}
+
+/* Full-window interactive viewer */
+html:has(.mg-view[open]) { overflow:hidden }
+.mg-view:not([open]), .mg-view :is(.graph-scroll,.graph-zoom) [hidden] { display:none }
+.mg-view[open] {
+    --g-accent:var(--accent,#16e1a0);
+    --g-text:#f4f6f5;
+    --g-muted:#9cada6;
+    --g-mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+    --g-line:#ffffff1c;
+    --g-strong:#ffffff30;
+    --g-panel:#ffffff08;
+    display:flex;
+    flex-direction:column;
+    color:var(--g-text);
+    background:#0c0f0e;
+    border:1px solid var(--g-line);
+    border-radius:16px;
+    padding:10px;
+    gap:8px;
+    margin:auto;
+    box-sizing:border-box;
+    width:calc(100% - 24px);
+    height:calc(100% - 24px);
+    max-width:none;
+    max-height:none;
+    box-shadow:0 22px 70px #0008;
+    overflow:hidden;
+    overscroll-behavior:contain;
+}
+.mg-view::backdrop { background:#000a; backdrop-filter:blur(6px) }
+.mg-view :is(.graph-scroll,.graph-zoom) :is(button,a) {
+    display:inline-flex; align-items:center; justify-content:center;
+    min-height:0; margin:0; padding:0; border-radius:6px;
+    color:var(--g-text); border:1px solid var(--g-line); background:var(--g-panel);
+    font:inherit; text-decoration:none; cursor:pointer;
+}
+.mg-view :is(.graph-scroll,.graph-zoom) :is(button,a):hover {
+    background:#ffffff11; border-color:var(--g-strong);
+}
+.mg-view :is(.graph-scroll,.graph-zoom) :focus-visible { outline:2px solid var(--g-accent); outline-offset:1px }
+.mg-view :is(.graph-scroll,.graph-zoom) :is(button,a) svg {
+    width:14px; height:14px; stroke:currentColor; fill:none; stroke-width:1.6;
+    stroke-linejoin:round; stroke-linecap:round;
+}
+.mg-view .graph-zoom,.mg-view .graph-scale,.mg-view .graph-search {
+    display:flex; align-items:center; gap:8px; min-width:0; font-size:12px;
+}
+.mg-view .graph-zoom { flex:none }
+.mg-view .graph-zoom .graph-roothash {
+    gap:8px; padding:5px 10px; color:var(--g-muted); border-radius:7px;
+    font-size:10px; letter-spacing:.4px; white-space:nowrap;
+}
+.mg-view .graph-roothash code { font:11.5px var(--g-mono); color:var(--g-accent); letter-spacing:0 }
+.mg-view .graph-zoom .graph-roothash svg { width:12px; height:12px }
+.mg-view .graph-scale { margin-left:auto; flex:none }
+.mg-view .graph-scale button { width:26px; height:26px; font-size:16px }
+.mg-view .graph-scale .graph-zlvl {
+    min-width:38px; font:11px var(--g-mono); color:var(--g-muted); background:transparent; border:none;
+}
+.mg-view .graph-scale .graph-zfit { width:auto; padding:4px 10px; font-size:12px }
+.mg-view .graph-search input {
+    width:200px; min-width:70px; min-height:0; margin:0;
+    padding:5px 10px; background:var(--g-panel); border:1px solid var(--g-line);
+    color:var(--g-text); border-radius:7px; font:inherit;
+}
+.mg-view .graph-search input::placeholder { font:inherit; color:var(--g-muted) }
+.mg-view .graph-search input:focus { border-color:var(--g-accent); outline:none }
+.mg-view .graph-search output { font:11px var(--g-mono); white-space:nowrap; color:var(--g-accent) }
+.mg-view .graph-search output:empty { display:none }
+.mg-view .graph-zoom .graph-close { width:26px; height:26px; flex:none; color:var(--g-muted); background:transparent }
+
+.mg-view .graph-scroll {
+    position:relative; flex:1; min-height:0; overflow:hidden;
+    border:1px solid var(--g-line); border-radius:10px;
+    background:radial-gradient(ellipse at center,#16e1a00c,transparent 70%),#0005;
+}
+.mg-view .graph-svg {
+    width:100%; height:100%; display:block; touch-action:none; user-select:none; cursor:grab;
+}
+.mg-view .graph-svg.is-panning,.mg-view .graph-svg.is-panning * { cursor:grabbing }
+.mg-view .graph-loading {
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    gap:12px; color:var(--g-muted); font-size:13px; background:#0c0f0e;
+}
+.mg-view .graph-loading::before {
+    content:""; width:18px; height:18px; border:2px solid var(--g-line);
+    border-top-color:var(--g-accent); border-radius:50%; animation:mg-spin .7s linear infinite;
+}
+.mg-view .graph-edge { fill:none; stroke:var(--g-accent); stroke-width:1.5; opacity:.42; pointer-events:none }
+.mg-view .bubble { cursor:pointer; outline:none }
+.mg-view .bubble circle { stroke:#16e1a068; fill:#16e1a010; stroke-width:1.4; transition:fill .12s,stroke .12s }
+.mg-view .bubble.is-dir circle { fill:#16e1a02e; stroke:var(--g-accent) }
+.mg-view .bubble.is-root circle { fill:#16e1a052; stroke:#5bf4c6; stroke-width:2.2 }
+.mg-view .bubble.is-collapsed circle { fill:#16e1a038 }
+.mg-view .bubble.is-dup circle { fill:var(--dup); stroke:var(--dup); fill-opacity:.55 }
+.mg-view .bubble:is(:hover,:focus-visible) circle { fill:#16e1a055; stroke:var(--g-accent) }
+.mg-view .bubble.is-more circle { fill:transparent; stroke:#778984; stroke-dasharray:2 2 }
+.mg-view .bubble text { font:11px var(--g-mono); dominant-baseline:middle; fill:var(--g-muted) }
+.mg-view .bubble.is-dir .bubble-label { fill:var(--g-text) }
+.mg-view .bubble .bubble-plus { text-anchor:middle; font-weight:bold; fill:#5bf4c6 }
+.mg-view .bubble .bubble-hash { font-size:9.5px; fill:#778984; cursor:copy }
+.mg-view .bubble .bubble-hash:hover { fill:var(--g-accent) }
+.mg-view .bubble.is-more .bubble-label { font-style:italic }
+.mg-view .bubble.is-focus circle { stroke-width:2.6; filter:drop-shadow(0 0 6px #16e1a060) }
+.mg-view .bubble.is-focus .bubble-label { fill:#5bf4c6 }
+.mg-view .is-spotlight .bubble:not(.is-focus,.is-more) { opacity:.18 }
+.mg-view .is-spotlight .graph-edge { opacity:.11 }
+@keyframes mg-spin { to { transform:rotate(360deg) } }
+@keyframes mg-edge { from { stroke-dashoffset:1 } to { stroke-dashoffset:0 } }
+@keyframes mg-pop { from { opacity:0 } }
+@keyframes mg-pulse { 50% { stroke:#ffd43b; stroke-width:3 } }
+@media (prefers-reduced-motion:no-preference) {
+    .mg-view .animated .graph-edge { stroke-dasharray:1; animation:mg-edge .5s ease backwards }
+    .mg-view .animated .bubble { animation:mg-pop .35s ease backwards }
+    .mg-view .bubble.is-changed circle { animation:mg-pulse 1.1s ease 2 }
+}
+
+.mg-view .node-pop,.mg-view .dup-legend,.mg-view .graph-note {
+    position:absolute; background:#0b0e0df7; border:1px solid var(--g-strong);
+    box-shadow:0 16px 40px -16px #000c; border-radius:11px; backdrop-filter:blur(10px);
+}
+.mg-view .graph-note {
+    bottom:16px; left:50%; transform:translateX(-50%); font-size:13px;
+    padding:8px 14px; z-index:5; pointer-events:none; text-align:center;
+}
+.mg-view .node-pop { padding:9px 10px; z-index:4; max-width:calc(100% - 16px) }
+.mg-view .node-name {
+    max-width:200px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+    font:12px var(--g-mono); margin-bottom:8px;
+}
+.mg-view .node-acts { display:flex; gap:5px }
+.mg-view .node-acts :is(button,a) { width:32px; height:32px; color:var(--g-muted) }
+.mg-view .node-acts :is(button,a):hover { color:var(--g-accent); background:#16e1a012; border-color:#16e1a055 }
+.mg-view .node-acts a.node-delete:hover { color:#e0584f; background:#e0584f15; border-color:#e0584f60 }
+
+.mg-view .dup-legend { right:12px; top:12px; width:min(270px,calc(100% - 24px)); z-index:2; overflow:hidden }
+.mg-view .dup-legend[open] { bottom:12px; display:flex; flex-direction:column }
+.mg-view .dup-legend summary {
+    display:flex; gap:8px; align-items:center; padding:11px 13px; cursor:pointer;
+    font-weight:700; font-size:13px; border-bottom:1px solid var(--g-line);
+}
+.mg-view .dup-legend summary::-webkit-details-marker { display:none }
+.mg-view .dup-legend summary::after { content:"+"; color:var(--g-muted) }
+.mg-view .dup-legend[open] summary::after { content:"−" }
+.mg-view .dup-legend summary span { margin-left:auto; color:#ffa94d; font:600 11px var(--g-mono) }
+.mg-view .dup-list { padding:8px; display:flex; flex-direction:column; gap:6px; overflow:auto; flex:1; min-height:0 }
+.mg-view .dup-list .dup-item {
+    width:100%; justify-content:flex-start; gap:10px; padding:7px 9px;
+    border-radius:8px; border-color:transparent; text-align:left; flex:none;
+}
+.mg-view .dup-list .dup-item[aria-pressed=true] { border-color:var(--g-accent); background:#16e1a01a }
+.mg-view .dup-swatch {
+    flex:none; min-width:22px; padding:0 3px; height:22px; line-height:22px; border-radius:6px;
+    text-align:center; font-size:11px; font-weight:800; color:#04130d; background:var(--dup);
+}
+.mg-view .dup-info { min-width:0; overflow:hidden; font-size:12px; font-weight:600; white-space:nowrap }
+.mg-view .dup-info code { display:block; margin-top:1px; font:10.5px var(--g-mono); color:var(--g-muted) }
+.mg-view .dup-pager {
+    display:flex; align-items:center; justify-content:space-between;
+    color:var(--g-muted); font:11px var(--g-mono); padding:8px 11px; border-top:1px solid var(--g-line);
+}
+.mg-view .dup-pager button { width:26px; height:24px; font-size:15px }
+.mg-view .dup-pager button:disabled { opacity:.35; cursor:default }
+
+@media(max-width:740px) {
+    .mg-view .bubble :is(.bubble-label,.bubble-hash) {
+        paint-order:stroke fill; stroke:#0a0f0d; stroke-width:4px; stroke-linejoin:round
+    }
+    .mg-view[open] { width:calc(100% - 10px); height:calc(100% - 10px); padding:7px; border-radius:12px }
+    .mg-view .graph-zoom { flex-wrap:wrap; gap:6px }
+    .mg-view .graph-scale { gap:4px }
+    .mg-view .graph-search { order:1; width:100% }
+    .mg-view .graph-search input { flex:1; width:auto; font-size:16px; padding:6px 10px }
+    .mg-view .graph-scale button,.mg-view .graph-zoom .graph-close { width:32px; height:32px }
+    .mg-view .graph-zoom .graph-roothash { min-height:32px; padding:4px 6px; gap:5px }
+    .mg-view .node-acts :is(button,a) { width:40px; height:40px }
+    .mg-view .dup-pager button { height:32px; width:36px }
+    .mg-view .dup-legend { right:8px; top:8px; width:min(270px,calc(100% - 16px)) }
+}
+@media(max-width:380px) {
+    .mg-view .graph-roothash span,.mg-view .graph-zoom .graph-roothash svg { display:none }
+}

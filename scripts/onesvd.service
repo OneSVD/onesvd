@@ -1,0 +1,16 @@
+[Unit]
+Description=OneSVD vault and web explorer
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/onesvd/listener.env
+ExecStart="%h/.local/lib/onesvd/onesvd-rust" serve --service-config "%h/.config/onesvd/service.env" --host "${ONESVD_HOST}" --allow "${ONESVD_ALLOW}" --port "${ONESVD_PORT}" --jobs "${ONESVD_JOBS}" -- "${ONESVD_ROOT}"
+Restart=on-failure
+RestartSec=15s
+UMask=0077
+NoNewPrivileges=yes
+UnsetEnvironment=ONESVD_TOKEN ONESVD_TOKEN_SHA256
+
+[Install]
+WantedBy=default.target

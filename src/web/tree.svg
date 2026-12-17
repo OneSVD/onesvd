@@ -1,0 +1,22 @@
+<svg viewBox="0 0 420 140" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+  <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".9" fill="#6ec6a9" opacity=".23"/></pattern>
+  <linearGradient id="wire"><stop stop-color="#235d52"/><stop offset="1" stop-color="#51dfab"/></linearGradient>
+  <linearGradient id="block" x2="0" y2="1"><stop stop-color="#3f9378"/><stop offset="1" stop-color="#164034"/></linearGradient>
+  <g id="branch" stroke="url(#wire)" stroke-width="1.3">
+    <path d="M-5 20h39c27 0 24 29 48 29h27c20 0 17 21 38 21h37M-5 70h75c17 0 14-21 36-21h5"/>
+    <path d="M-5 120h39c27 0 24-29 48-29h27c20 0 17-21 38-21h37M-5 70h75c17 0 14 21 36 21h5"/>
+    <path d="M49 0v12c0 19 28 25 43 37M49 140v-12c0-19 28-25 43-37" opacity=".6"/>
+    <g stroke="#699e90" fill="#142e28"><circle cx="39" cy="20" r="3.5"/><circle cx="39" cy="120" r="3.5"/><circle cx="66" cy="70" r="3.5"/></g>
+    <g stroke="#57deaf" fill="#133e32"><rect x="97" y="44" width="10" height="10" rx="2.5"/><rect x="97" y="86" width="10" height="10" rx="2.5"/></g>
+    <circle cx="151" cy="70" r="3" stroke="#65f3be" fill="#65f3be"/>
+  </g>
+</defs>
+<rect width="420" height="140" fill="url(#dots)"/>
+<use href="#branch"/><use href="#branch" transform="translate(420) scale(-1 1)"/>
+<g stroke="#5ce0af" stroke-linejoin="round">
+  <path d="M210 29l36 20v42l-36 20-36-20V49Z" stroke-opacity=".24" fill="#112c25"/>
+  <path d="M210 38l28 16v32l-28 16-28-16V54Z" fill="url(#block)"/>
+  <path d="m182 54 28 16 28-16-28-16Z" fill="#7bf1c5"/>
+  <path d="M210 70v32l28-16V54Z" fill="#1d5543"/>
+</g></svg>
