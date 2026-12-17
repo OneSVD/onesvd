@@ -40,11 +40,14 @@ def mirror(binary, release):
     # digest in release mode. A local build can have a different digest.
     script = SCRIPT.read_text(encoding="utf-8")
     assert RELEASE in script
+    asset = "onesvd-rust-windows-x64.exe" if WINDOWS else "onesvd-rust-linux-x64"
+    pattern = r"(?<=\$releaseHash = ')[0-9a-f]{64}" if WINDOWS else r"(?<=sha=)[0-9a-f]{64}"
     digest = hashlib.sha256(binary).hexdigest()
     if release:
-        assert digest in script, "Local binary differs from the pinned release"
+        assert re.findall(pattern, script) == [digest], "Local binary differs from the pinned release"
     else:
-        script = re.sub(r"[0-9a-f]{64}", digest, script)
+        script, count = re.subn(pattern, digest, script)
+        assert count == 1
     requests = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -54,7 +57,7 @@ def mirror(binary, release):
         def do_GET(self):
             if self.path == "/" + SCRIPT.name:
                 data, mime = script.encode(), "text/plain; charset=utf-8"
-            elif self.path.endswith("/onesvd-rust-linux-x64"):
+            elif self.path.endswith("/" + asset):
                 requests.append(self.path)
                 # First download deliberately fails the installer's integrity check.
                 data, mime = (b"corrupt" if len(requests) == 1 else binary), "application/octet-stream"
@@ -110,18 +113,25 @@ def check_watcher(url, folder):
     assert list(folder.iterdir()) == [folder / "sample.txt"]
 
 
-def run_windows(tmp, shell, binary):
+def run_windows(tmp, shell, binary, origin, downloads, digest):
     cwd, other, data, env = make_profile(tmp)
     exe = data / "OneSVD" / "bin" / "onesvd.exe"
     port = str(port_number(0))
     url = "http://127.0.0.1:" + port
-    env.update(TEST_SCRIPT=str(SCRIPT), TEST_BINARY=str(binary.resolve(strict=True)), TEST_PORT=port)
+    env.update(TEST_SCRIPT=str(SCRIPT), TEST_BINARY=str(binary.resolve(strict=True)), TEST_PORT=port,
+               TEST_MIRROR=origin + SCRIPT.name)
     # Match the downloaded scriptblock syntax even on Windows PowerShell 5.1.
     # The local binary makes this a fully offline lifecycle test.
     script = """
         $ErrorActionPreference = 'Stop'
-        $install = [scriptblock]::Create([IO.File]::ReadAllText($env:TEST_SCRIPT))
         $options = @{}
+        if ($env:TEST_MIRROR) {
+            $install = [scriptblock]::Create((Invoke-RestMethod $env:TEST_MIRROR))
+            $options.Release = $true
+        } else {
+            $install = [scriptblock]::Create([IO.File]::ReadAllText($env:TEST_SCRIPT))
+            $options.Binary = $env:TEST_BINARY
+        }
         if ($env:TEST_DIR) { $options.Dir = $env:TEST_DIR }
         if ($env:TEST_ACCESS_TOKEN) {
             function Read-Host([string]$Prompt, [switch]$AsSecureString) {
@@ -132,7 +142,7 @@ def run_windows(tmp, shell, binary):
             }
             $options.PromptToken = $true
         }
-        & $install -Binary $env:TEST_BINARY -NoPathUpdate -Port $env:TEST_PORT @options
+        & $install -NoPathUpdate -Port $env:TEST_PORT @options
         $expected = Join-Path $env:LOCALAPPDATA 'OneSVD\\bin\\onesvd.exe'
         if ((Get-Command onesvd -CommandType Application).Source -ne $expected) {
             throw 'Installed CLI missing from this shell'
@@ -162,12 +172,17 @@ def run_windows(tmp, shell, binary):
 
     try:
         install(directory="missing", success=False)
+        assert not downloads
+        assert "checksum failed" in install(success=False).lower()
+        assert len(downloads) == 1 and not exe.exists()
         install()
+        assert hashlib.sha256(exe.read_bytes()).hexdigest() == digest
         first = running()
         check_watcher(url, cwd)
         stamp = exe.stat().st_mtime_ns
         install()
         assert running() == first and exe.stat().st_mtime_ns == stamp
+        assert len(downloads) == 2
         install(directory=str(other), success=False)
         assert running() == first and Path(read(url, "/api/integrity")["watched_path"]) == cwd.resolve()
         assert first in run(exe, "list")
@@ -182,6 +197,7 @@ def run_windows(tmp, shell, binary):
         run(exe, "start", "--port", port)
         check_watcher(url, cwd)
         run(exe, "stop", "--port", port)
+        del env["TEST_MIRROR"]  # Also exercise the trusted offline -Binary path.
         install(directory=os.path.relpath(other, cwd))
         check_watcher(url, other)
         run(exe, "stop")
@@ -207,7 +223,7 @@ def run_windows(tmp, shell, binary):
     finally:
         if exe.is_file():
             run(exe, "stop", "--port", port)
-    print("Passed", shell, "shell exit, CLI, repeat launch, port conflict, restart, stop, folder and token")
+    print("Passed", shell, "release checksum, shell exit, CLI, repeat launch, port conflict, restart, stop, folder and token")
 
 
 def run_linux(tmp, origin, downloads, digest):
@@ -293,12 +309,11 @@ if __name__ == "__main__":
     if WINDOWS:
         parser.add_argument("--powershell", default="pwsh.exe")
         parser.add_argument("--binary", type=Path, default=BINARY, help="Compiled Rust binary for offline testing")
-    else:
-        parser.add_argument("--release", action="store_true", help="Require the exact pinned release binary")
+    parser.add_argument("--release", action="store_true", help="Require the exact pinned release binary")
     opts = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="onesvd-quick-") as folder:
+    binary = opts.binary if WINDOWS else BINARY
+    with tempfile.TemporaryDirectory(prefix="onesvd-quick-") as folder, mirror(binary.read_bytes(), opts.release) as settings:
         if WINDOWS:
-            run_windows(Path(folder), opts.powershell, opts.binary)
+            run_windows(Path(folder), opts.powershell, binary, *settings)
         else:
-            with mirror(BINARY.read_bytes(), opts.release) as settings:
-                run_linux(Path(folder), *settings)
+            run_linux(Path(folder), *settings)

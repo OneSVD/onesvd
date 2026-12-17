@@ -10,15 +10,31 @@ Open a terminal **in the folder you want to watch**. Choose a dedicated data fol
 
 ### Windows x64
 
-Paste this line into Windows PowerShell 5.1 or PowerShell 7. Once you see the address, **you can close the terminal**.
+**Paste one command** into Windows PowerShell 5.1 or PowerShell 7. Both options start OneSVD in the background and add `onesvd` to your user PATH.
+
+#### Download and run the released EXE
+
+For the quickest start, the installer downloads the [Windows x64 executable](https://github.com/OneSVD/onesvd/releases/download/v0.1.1/onesvd-rust-windows-x64.exe) from GitHub Releases and checks its SHA-256 before running it. No compiler required.
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OneSVD/onesvd/v0.1.1/install.ps1')))
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OneSVD/onesvd/main/install.ps1'))) -Release
 ```
 
-The [PowerShell installer](https://github.com/OneSVD/onesvd/blob/v0.1.1/install.ps1) downloads the tagged source from GitHub, verifies the build inputs, and runs `cargo build --release --locked` with temporary Rust and C toolchains. Allow a few minutes for the first build. It installs `onesvd.exe` in `%LOCALAPPDATA%\OneSVD\bin`, adds that folder to your user PATH and starts a background server. Running the line again reuses a verified build and an instance already serving the same folder on the same port.
+#### Build from source and run
 
-Append `-Dir 'D:\My files' -Port 7778` to select another existing folder or port. Append `-PromptToken` to set an access token at startup. The default command skips the prompt. To add a token to a running instance, stop it first and rerun the installer with `-PromptToken`.
+The installer downloads the [tagged source](https://github.com/OneSVD/onesvd/tree/v0.1.1), verifies the build inputs and runs `cargo build --release --locked`. It removes the temporary Rust and C compilers after the build. Allow a few minutes on the first run.
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OneSVD/onesvd/main/install.ps1')))
+```
+
+#### After either command
+
+Open [http://127.0.0.1:7777/](http://127.0.0.1:7777/) or the address PowerShell prints. **You can close the terminal.** Run `onesvd status` from any folder to check the server.
+
+- Append `-Dir 'D:\My files' -Port 7778` to either line to watch another existing folder on a different port.
+- Append `-PromptToken` to set an access token. The default skips the prompt. To protect a running instance, stop it first and rerun the command with `-PromptToken`.
+- The [PowerShell installer](install.ps1) saves `onesvd.exe` in `%LOCALAPPDATA%\OneSVD\bin`. Repeating the same command reuses the verified executable and running instance. If you switch between the EXE and source build, run `onesvd restart` to load the new executable.
 
 ### Manage OneSVD on Windows
 
@@ -50,7 +66,7 @@ The shell installer verifies the SHA-256 of the Linux release binary and runs it
 
 Open [http://127.0.0.1:7777/](http://127.0.0.1:7777/) or the address printed in the terminal. Create a file in the folder and watch it appear. Select the shield in the bottom bar to see the exact watched path and verification history.
 
-Both quickstarts listen only on this computer. Other local users can access the server unless you set an access token. Neither quickstart changes startup settings or firewall rules. OneSVD reuses saved hashes for unchanged files after a restart.
+All quickstarts listen only on this computer. Other local users can access the server unless you set an access token. The installers leave startup settings and firewall rules unchanged. OneSVD reuses saved hashes for unchanged files after a restart.
 
 You can also [download the executable and checksums](https://github.com/OneSVD/onesvd/releases/tag/v0.1.1). Keep the executable outside the watched folder. On Linux, make it executable with `chmod +x onesvd-rust-linux-x64`. Run it with `serve` followed by the folder path. On Windows the installer provides the same commands under `onesvd`. The examples below use the Cargo build name `onesvd-rust` or `onesvd-rust.exe`.
 

@@ -5,12 +5,14 @@ param(
     [ValidateRange(1,65535)][int]$Port = 7777,
     [switch]$PromptToken,
     [switch]$NoPathUpdate,
+    [switch]$Release,
     [switch]$Rebuild,
     [ValidateNotNullOrEmpty()][string]$Binary
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $version = '0.1.1'
+$releaseHash = '4982144503b22bc0708fe212ba24c57a70a32dd08773eba902ef358474a497c2'
 $sourceHash = 'b3e06303503cb828473ff0f1b3420d70d6f7010dcc4c9a16f52583236157010e'
 
 function Get-OneSvdHash($InputData) {
@@ -23,9 +25,9 @@ function Get-OneSvdFileHash([string]$Path) {
     try { return Get-OneSvdHash $stream }
     finally { $stream.Dispose() }
 }
-function Get-OneSvdTool([string]$Url, [string]$File, [string]$Digest) {
+function Get-OneSvdDownload([string]$Url, [string]$File, [string]$Digest) {
     Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $File
-    if ((Get-OneSvdFileHash $File) -ne $Digest) { throw "Tool checksum failed for $Url" }
+    if ((Get-OneSvdFileHash $File) -ne $Digest) { throw "SHA-256 checksum failed for $Url" }
 }
 function Get-OneSvdSource([string]$Work) {
     $zip = Join-Path $Work 'source.zip'
@@ -72,11 +74,11 @@ function Build-OneSvd([string]$Work, [string]$Source) {
         $rustup = Join-Path $Work 'rustup.exe'
         $toolchain = '1.100.1-x86_64-pc-windows-gnu'
         Write-Host 'Preparing a temporary Rust toolchain and SQLite compiler...'
-        Get-OneSvdTool 'https://static.rust-lang.org/rustup/archive/1.29.4/x86_64-pc-windows-msvc/rustup-init.exe' $rustup '0dc87b5146cae6cc2f7dd73ba0c44d5937cdbb50b3937d6a5bb3b9a8f303876b'
+        Get-OneSvdDownload 'https://static.rust-lang.org/rustup/archive/1.29.4/x86_64-pc-windows-msvc/rustup-init.exe' $rustup '0dc87b5146cae6cc2f7dd73ba0c44d5937cdbb50b3937d6a5bb3b9a8f303876b'
         & $rustup toolchain install $toolchain --profile minimal --no-self-update
         if ($LASTEXITCODE) { throw 'Could not install the temporary Rust toolchain.' }
         $kit = Join-Path $Work 'w64devkit.zip'
-        Get-OneSvdTool 'https://github.com/skeeto/w64devkit/releases/download/v1.23.0/w64devkit-1.23.0.zip' $kit '5c7dce6762be3e0dba648a9317790444c0e2f1ef3e677315c115727d7a549539'
+        Get-OneSvdDownload 'https://github.com/skeeto/w64devkit/releases/download/v1.23.0/w64devkit-1.23.0.zip' $kit '5c7dce6762be3e0dba648a9317790444c0e2f1ef3e677315c115727d7a549539'
         [IO.Compression.ZipFile]::ExtractToDirectory($kit, $Work)
         if (!(Test-Path -LiteralPath "$Work\w64devkit\bin\gcc.exe")) {
             throw 'Could not unpack the SQLite compiler.'
@@ -119,7 +121,10 @@ $receipt = Join-Path $base 'install.txt'
 Test-OneSvdPath $vault
 Test-OneSvdPath $exe
 Test-OneSvdPath $receipt
-if ($Binary) {
+if ($Release) {
+    if ($Binary -or $Rebuild) { throw 'Use -Release on its own without -Binary or -Rebuild.' }
+    $id = "release-$version"
+} elseif ($Binary) {
     if ($Rebuild) { throw 'Choose -Binary or -Rebuild.' }
     $local = Get-Item -LiteralPath $Binary -Force
     if ($local -isnot [IO.FileInfo] -or $local.Extension -ne '.exe') { throw 'Expected an executable for -Binary.' }
@@ -134,14 +139,22 @@ try {
     throw 'Another installation is in progress or the install folder is unavailable.'
 }
 try {
-    $reuse = !$Rebuild -and [IO.File]::Exists($exe) -and [IO.File]::Exists($receipt) -and
-        [IO.File]::ReadAllText($receipt) -eq ($id + ' ' + (Get-OneSvdFileHash $exe))
+    $reuse = $false
+    if (!$Rebuild -and [IO.File]::Exists($exe) -and [IO.File]::Exists($receipt)) {
+        $installedHash = Get-OneSvdFileHash $exe
+        $reuse = [IO.File]::ReadAllText($receipt) -eq "$id $installedHash" -and
+            (!$Release -or $installedHash -eq $releaseHash)
+    }
     if (!$reuse) {
         $work = Join-Path $base ('build-' + [guid]::NewGuid().ToString('N'))
         [IO.Directory]::CreateDirectory($work) | Out-Null
         try {
             $stage = Join-Path $work 'onesvd.exe'
-            if ($Binary) {
+            if ($Release) {
+                Write-Host "Downloading OneSVD v$version for Windows x64 from GitHub Releases..."
+                $url = "https://github.com/OneSVD/onesvd/releases/download/v$version/onesvd-rust-windows-x64.exe"
+                Get-OneSvdDownload $url $stage $releaseHash
+            } elseif ($Binary) {
                 [IO.File]::Copy($local.FullName, $stage)
                 if (('local-' + (Get-OneSvdFileHash $stage)) -ne $id) { throw 'Local binary changed.' }
             } else {
@@ -164,7 +177,7 @@ try {
             }
         }
     } else {
-        Write-Host 'Reusing the verified local OneSVD build.'
+        Write-Host 'Reusing the verified OneSVD executable.'
     }
 
     if (!$NoPathUpdate) {
