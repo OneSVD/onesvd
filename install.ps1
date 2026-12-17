@@ -11,9 +11,10 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$version = '0.1.1'
-$releaseHash = '4982144503b22bc0708fe212ba24c57a70a32dd08773eba902ef358474a497c2'
-$sourceHash = 'b3e06303503cb828473ff0f1b3420d70d6f7010dcc4c9a16f52583236157010e'
+$version = '0.1.2'
+$sourceCommit = '28e8cacdcd09b575d1991ff806cf25db25c86334'
+$releaseHash = '08acd477b39f93cc821709ab1a5ef37de6b16c75c7f443cb54cfd8848d21fbea'
+$sourceHash = 'f585b4c1c598b3f1ad8bbb8573b48091981c7d95b364fea961183ad7beca8c09'
 
 function Get-OneSvdHash($InputData) {
     $sha = [Security.Cryptography.SHA256]::Create()
@@ -33,16 +34,16 @@ function Get-OneSvdSource([string]$Work) {
     $zip = Join-Path $Work 'source.zip'
     $src = Join-Path $Work 'source'
     Write-Host "Fetching OneSVD v$version source from github.com/OneSVD/onesvd..."
-    Invoke-WebRequest -UseBasicParsing -Uri "https://codeload.github.com/OneSVD/onesvd/zip/refs/tags/v$version" -OutFile $zip
+    Invoke-WebRequest -UseBasicParsing -Uri "https://codeload.github.com/OneSVD/onesvd/zip/$sourceCommit" -OutFile $zip
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::OpenRead($zip)
     $entries = [Collections.Generic.SortedDictionary[string,string]]::new([StringComparer]::Ordinal)
     try {
-        # Only extract the manifest, lockfile and Rust tree. Verify their contents
+        # Only extract the manifest, lockfile, build script and Rust tree. Verify their contents
         # independently of GitHub's ZIP compression and archive timestamps.
         foreach ($item in $archive.Entries) {
             $name = $item.FullName -replace '^[^/]+/', ''
-            if ($name -cnotmatch '^(Cargo\.(lock|toml)|src/[\w./-]+)$' -or !$item.Name) { continue }
+            if ($name -cnotmatch '^(Cargo\.(lock|toml)|build\.rs|src/[\w./-]+)$' -or !$item.Name) { continue }
             if ($name.Split('/') -contains '..') { throw 'Invalid archive path' }
             $file = Join-Path $src $name
             [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file)) | Out-Null
@@ -59,7 +60,7 @@ function Get-OneSvdSource([string]$Work) {
 function Build-OneSvd([string]$Work, [string]$Source) {
     # Keep toolchains and the build environment out of the vault and user profile settings.
     $old = @{}
-    foreach ($name in 'PATH','CARGO_HOME','RUSTUP_HOME','CARGO_TARGET_DIR','CC','AR','RUSTFLAGS','RUSTC','RUSTC_WRAPPER','CARGO_ENCODED_RUSTFLAGS','CARGO_BUILD_TARGET') {
+    foreach ($name in 'PATH','CARGO_HOME','RUSTUP_HOME','CARGO_TARGET_DIR','CC','AR','RUSTFLAGS','RUSTC','RUSTC_WRAPPER','CARGO_ENCODED_RUSTFLAGS','CARGO_BUILD_TARGET','ONESVD_BUILD_COMMIT') {
         $old[$name] = [Environment]::GetEnvironmentVariable($name)
     }
     Push-Location -LiteralPath $Source
@@ -67,6 +68,7 @@ function Build-OneSvd([string]$Work, [string]$Source) {
         $env:CARGO_HOME = Join-Path $Work 'cargo'
         $env:RUSTUP_HOME = Join-Path $Work 'rustup'
         $env:CARGO_TARGET_DIR = Join-Path $Work 'target'
+        $env:ONESVD_BUILD_COMMIT = $sourceCommit
         $env:RUSTC = $env:RUSTC_WRAPPER = $env:CARGO_ENCODED_RUSTFLAGS = $env:CARGO_BUILD_TARGET = $null
         # Use the Rust distribution's matching Windows runtime and linker libraries.
         $env:RUSTFLAGS = '-C link-self-contained=yes'
@@ -130,7 +132,7 @@ if ($Release) {
     if ($local -isnot [IO.FileInfo] -or $local.Extension -ne '.exe') { throw 'Expected an executable for -Binary.' }
     $id = 'local-' + (Get-OneSvdFileHash $local.FullName)
 } else {
-    $id = "$version-$sourceHash"
+    $id = "$version-$sourceCommit-$sourceHash"
 }
 [IO.Directory]::CreateDirectory($bin) | Out-Null
 try {

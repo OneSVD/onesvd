@@ -14,7 +14,7 @@ Open a terminal **in the folder you want to watch**. Choose a dedicated data fol
 
 #### Download and run the released EXE
 
-For the quickest start, the installer downloads the [Windows x64 executable](https://github.com/OneSVD/onesvd/releases/download/v0.1.1/onesvd-rust-windows-x64.exe) from GitHub Releases and checks its SHA-256 before running it. No compiler required.
+For the quickest start, the installer downloads the [Windows x64 executable](https://github.com/OneSVD/onesvd/releases/download/v0.1.2/onesvd-rust-windows-x64.exe) from GitHub Releases and checks its SHA-256 before running it. No compiler required.
 
 ```powershell
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OneSVD/onesvd/main/install.ps1'))) -Release
@@ -22,7 +22,7 @@ For the quickest start, the installer downloads the [Windows x64 executable](htt
 
 #### Build from source and run
 
-The installer downloads the [tagged source](https://github.com/OneSVD/onesvd/tree/v0.1.1), verifies the build inputs and runs `cargo build --release --locked`. It removes the temporary Rust and C compilers after the build. Allow a few minutes on the first run.
+The installer downloads the [tagged source](https://github.com/OneSVD/onesvd/tree/v0.1.2), verifies the build inputs and runs `cargo build --release --locked`. It removes the temporary Rust and C compilers after the build. Allow a few minutes on the first run.
 
 ```powershell
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OneSVD/onesvd/main/install.ps1')))
@@ -34,7 +34,7 @@ Open [http://127.0.0.1:7777/](http://127.0.0.1:7777/) or the address PowerShell 
 
 - Append `-Dir 'D:\My files' -Port 7778` to either line to watch another existing folder on a different port.
 - Append `-PromptToken` to set an access token. The default skips the prompt. To protect a running instance, stop it first and rerun the command with `-PromptToken`.
-- The [PowerShell installer](install.ps1) saves `onesvd.exe` in `%LOCALAPPDATA%\OneSVD\bin`. Repeating the same command reuses the verified executable and running instance. If you switch between the EXE and source build, run `onesvd restart` to load the new executable.
+- The [PowerShell installer](install.ps1) saves `onesvd.exe` in `%LOCALAPPDATA%\OneSVD\bin`. Repeating the same command reuses the verified executable and running instance. After upgrading or switching builds, run `onesvd restart` and refresh the page to see the new commit.
 
 ### Manage OneSVD on Windows
 
@@ -57,18 +57,18 @@ After signing out or rebooting, run `onesvd start` or [configure automatic start
 Run this command in a shell with curl and flock. The Linux build was tested on Ubuntu 24.04.
 
 ```sh
-curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/OneSVD/onesvd/v0.1.1/install.sh | sh
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/OneSVD/onesvd/main/install.sh | sh
 ```
 
-The shell installer verifies the SHA-256 of the Linux release binary and runs it in the foreground. Keep the terminal open and press **Ctrl+C** to stop. For another existing folder or port, replace `| sh` with `| sh -s -- --dir "/srv/my files" --port 7778`. [Review the shell installer](https://github.com/OneSVD/onesvd/blob/v0.1.1/install.sh).
+The shell installer verifies the SHA-256 of the Linux release binary and runs it in the foreground. Keep the terminal open and press **Ctrl+C** to stop. For another existing folder or port, replace `| sh` with `| sh -s -- --dir "/srv/my files" --port 7778`. [Review the shell installer](https://github.com/OneSVD/onesvd/blob/main/install.sh).
 
 ### Open the explorer
 
-Open [http://127.0.0.1:7777/](http://127.0.0.1:7777/) or the address printed in the terminal. Create a file in the folder and watch it appear. Select the shield in the bottom bar to see the exact watched path and verification history.
+Open [http://127.0.0.1:7777/](http://127.0.0.1:7777/) or the address printed in the terminal. Create a file in the folder and watch it appear. Select the shield in the bottom bar to see the exact watched path and verification history. The bottom-right corner shows the running server’s short Git commit. Open **•••** to view that commit on GitHub, including on mobile.
 
 All quickstarts listen only on this computer. Other local users can access the server unless you set an access token. The installers leave startup settings and firewall rules unchanged. OneSVD reuses saved hashes for unchanged files after a restart.
 
-You can also [download the executable and checksums](https://github.com/OneSVD/onesvd/releases/tag/v0.1.1). Keep the executable outside the watched folder. On Linux, make it executable with `chmod +x onesvd-rust-linux-x64`. Run it with `serve` followed by the folder path. On Windows the installer provides the same commands under `onesvd`. The examples below use the Cargo build name `onesvd-rust` or `onesvd-rust.exe`.
+You can also [download the executable and checksums](https://github.com/OneSVD/onesvd/releases/tag/v0.1.2). Keep the executable outside the watched folder. On Linux, make it executable with `chmod +x onesvd-rust-linux-x64`. Run it with `serve` followed by the folder path. On Windows the installer provides the same commands under `onesvd`. The examples below use the Cargo build name `onesvd-rust` or `onesvd-rust.exe`.
 
 ## Using OneSVD
 
