@@ -378,29 +378,36 @@
     bulk.firstElementChild.textContent = selected.size + " selected";
   }
 
+  function navButton(label, glyph, panelName) {
+    const control = button("",() => panel(panelName));
+    control.title = label;
+    control.setAttribute("aria-label",label);
+    control.append(icon(glyph),el("span","fm-label",label));
+    return control;
+  }
+
   function mount() {
     const head = document.querySelector("#view .colhead");
-    if (!head || document.getElementById("fm-tools")) return;
+    const root = document.querySelector("#view .nav-right .fingerprint");
+    if (!head || !root || document.getElementById("fm-tools")) return;
     const cwd = document.getElementById("view").dataset.dir;
     if (directory !== cwd) selected.clear();
     directory = cwd;
     anchor = null;
-    const bar = el("div","fm-tools");
+    const bar = el("div","fm-nav");
     bar.id = "fm-tools";
-    const search = button("Search vault",() => panel("search"),"fm-btn fm-search");
-    search.prepend(icon("search"));
+    const search = navButton("Search vault","search","search");
+    search.classList.add("fm-search");
+    search.setAttribute("aria-keyshortcuts","/ Control+k Meta+k");
     search.append(el("kbd","","/"));
-    const copies = button("Duplicates",() => panel("duplicates"));
-    copies.prepend(icon("copies"));
-    const bin = button("Recycle bin",() => panel("trash"));
-    bin.prepend(icon("bin"));
-    bar.append(search,copies,bin);
-    const bulk = el("div","fm-tools fm-bulk");
+    bar.append(search,navButton("Duplicates","copies","duplicates"),navButton("Recycle bin","bin","trash"));
+    root.before(bar);
+    const bulk = el("div","fm-bulk");
     bulk.id = "fm-bulk";
     bulk.append(el("span",""),button("Download ZIP",() => download([...selected])),
       button("Delete",() => recycle([...selected]),"fm-btn fm-danger"),
       button("Clear",() => { selected.clear(); syncSelection(); }));
-    head.before(bar,bulk);
+    head.before(bulk);
     const all = check("Select all on this page",on => {
       for (const row of rows()) mark(row.dataset.path,on);
       syncSelection();

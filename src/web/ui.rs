@@ -484,7 +484,7 @@ fn statusbar(app: &Server, node: &Node, snapshot: &Snapshot, signed_in: bool) ->
     <button class="sb-hub" aria-label="Server log" aria-expanded="false"><span class="sb-hub-ic">{}</span><span class="sb-hub-pop"><span class="sb-pop-row"><span class="sb-pop-k">Server</span><span class="sb-pop-v">recent events</span></span><span id="hub-log">{logs}</span></span></button>
     <button class="sb-watcher is-{state}" aria-label="Watcher" aria-expanded="false"><span class="sb-watcher-ic">{}</span><span class="sb-watcher-pop"><span class="sb-pop-row"><span class="sb-pop-k">Watcher</span><span class="sb-pop-v" id="watch-state">{state}</span></span><span id="watch-log">{detail}</span></span></button>
     <button class="integrity-open js" title="Integrity checks and hash history" aria-label="Integrity checks and hash history">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2 21 6v6q0 6-9 10-9-4-9-10V6Z"/><path d="m8 12 3 3 5-6"/></svg><span>Integrity</span></button>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2 21 6v6q0 6-9 10-9-4-9-10V6Z"/><path d="m8 12 3 3 5-6"/></svg><span>Integrity</span></button>
     <details class="sb-version"><summary aria-label="Vault options"><span class="connection" data-build="{build}" title="{commit}">{build}</span><span class="options">•••</span></summary>
     <div class="info-export-menu"><span class="info-export-head">{} files · {} folders · {}</span>{startup}
     <button class="info-export-opt js" data-copy="{}">Copy root hash</button>

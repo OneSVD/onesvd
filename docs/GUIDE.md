@@ -24,6 +24,7 @@ The CLI manages only the local background servers it starts. Use `onesvd serve .
 - Open **Integrity & hash history** with the shield icon to see the **Watched folder** on the server. Choose **Copy** for its full path. It stays the same as you browse subfolders.
 - Choose **+** for files, folder uploads or a new folder. You can also drop files or folders into the explorer. Folder selection depends on browser support.
 - Choose **+ → Lock web changes** to [set a password](#lock-web-changes) for uploads, deletion and other edits. The padlock opens the unlock prompt.
+- **Search vault**, **Duplicates** and **Recycle bin** sit just left of the root hash in the top bar. On phones, look for the magnifying glass, overlapping squares and trash can.
 - Choose **Search vault**, press **/** or use **Ctrl/Cmd+K** to find paths and hashes across folders. Click a supported image, video or PDF to preview it. The row menu includes **Rename** and **Move**.
 - File name links open in the browser when supported. Saving from these links or previews uses the original filename and extension. The download button always requests a download. Older links in the form `/file?path=…` still work.
 - Select up to 1,000 items in a folder, including across pages. Shift-click selects a range on the current page. Choose **Download ZIP** or **Delete**. Confirming **Delete** moves items to the **Recycle bin**, outside the watched tree. Items keep using disk space until you explicitly delete them permanently or restore them to the vault. They never expire.

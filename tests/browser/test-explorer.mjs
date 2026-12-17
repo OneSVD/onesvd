@@ -79,6 +79,27 @@ try {
   };
   const close = async () => page.locator("dialog[open] .modal-close").last().click();
   const report = async () => (await page.request.get(origin+"/api/integrity")).json();
+  const navbar = page.locator("header");
+  const search = navbar.getByRole("button",{name:/^Search\b/});
+  const checkNavbar = async () => {
+    const controls = [search, navbar.getByRole("button",{name:"Duplicates",exact:true}),
+      navbar.getByRole("button",{name:"Recycle bin",exact:true}),
+      navbar.getByRole("link",{name:"View Merkle tree",exact:true})];
+    const boxes = await Promise.all(controls.map(control=>control.boundingBox()));
+    const {width} = page.viewportSize();
+    let right = 0;
+    for (const box of boxes) {
+      assert.ok(box && box.width>0 && box.x>=right && box.x+box.width<=width,
+        `Search, Duplicates, Recycle bin and Root must fit in order at ${width}px`);
+      const center = boxes[0].y + boxes[0].height/2;
+      assert.ok(box.y<=center && box.y+box.height>=center,
+        `Navbar controls must share a row at ${width}px`);
+      right = box.x+box.width;
+    }
+    const icon = await page.locator(".integrity-open svg").boundingBox();
+    assert.ok(icon && icon.width>0 && icon.height>0 && Math.max(icon.width,icon.height)<15,
+      "Integrity shield should be smaller than 15px");
+  };
   await login();
   const label = page.locator(".sb-version .connection");
   const commit = await label.getAttribute("title");
@@ -86,6 +107,7 @@ try {
   if (commit) assert.match(commit,/^[0-9a-f]{40}([0-9a-f]{24})?$/);
   for (const width of [1280, 680]) {
     await page.setViewportSize({width,height:790});
+    await checkNavbar();
     assert.ok(await label.isVisible());
     assert.equal(await label.innerText(),build);
     assert.ok(await page.locator(".statusbar").evaluate(el=>el.scrollWidth<=el.clientWidth));
@@ -95,7 +117,10 @@ try {
     window.dispatchEvent(new Event("online"));
   });
   await label.filter({hasText:build}).waitFor();
-  await page.setViewportSize({width:390,height:790});
+  for (const width of [320, 390]) {
+    await page.setViewportSize({width,height:790});
+    await checkNavbar();
+  }
   const watched = await realpath(vault);
   const copyPath = "Copy watched folder path";
   const checkPathHidden = async () => {
@@ -137,7 +162,7 @@ try {
   await page.waitForFunction(()=>document.querySelector("img.fm-media")?.naturalWidth === 1);
   await saveLink(page.getByRole("link",{name:"Open separately"}),"pixel.png",png);
   await close();
-  await page.click(".fm-search");
+  await search.click();
   await page.fill(".fm-panel input","note");
   await page.locator(".fm-results").getByText(/note\.txt/).first().waitFor();
   await page.fill(".fm-panel input","50%");
@@ -160,6 +185,7 @@ try {
   assert.ok(Date.now()-started>=1800,"configured bandwidth limit was exceeded");
   await row("Copies").locator(".folder-link").click();
   await page.waitForSelector('#view[data-dir="Copies"]');
+  await checkNavbar();
   assert.equal(await label.textContent(),build);
   await openIntegrity();
   await close();
