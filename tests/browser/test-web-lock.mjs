@@ -12,7 +12,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {fileURLToPath} from "node:url";
 
 const {chromium} = createRequire(import.meta.url)("playwright");
-const binary = process.argv[2] || fileURLToPath(new URL(process.platform==="win32" ?
+const binary = process.argv.slice(2).find(arg => arg !== "--no-token") || fileURLToPath(new URL(process.platform==="win32" ?
   "../../target/release/onesvd-rust.exe" : "../../target/release/onesvd-rust",import.meta.url));
 const probe = createServer().listen(0,"127.0.0.1");
 await once(probe,"listening");
@@ -20,7 +20,7 @@ const {port} = probe.address();
 await new Promise(resolve => probe.close(resolve));
 const origin = "http://127.0.0.1:" + port;
 const tmp = await mkdtemp(path.join(tmpdir(),"onesvd-web-lock-"));
-const vault = path.join(tmp,"vault"), token = randomUUID(), password = "Clé-雪-" + randomUUID();
+const vault = path.join(tmp,"vault"), token = process.argv.includes("--no-token") ? "" : randomUUID(), password = "Clé-雪-" + randomUUID();
 let browser, server;
 try {
   await mkdir(vault);
@@ -44,8 +44,13 @@ try {
   const page = await context.newPage();
   const button = (scope,name) => scope.getByRole("button",{name,exact:true});
   await page.goto(origin);
-  await page.fill("[name=token]",token);
-  await button(page,"Sign in").click();
+  if (token) {
+    await page.fill("[name=token]",token);
+    await button(page,"Sign in").click();
+  } else {
+    assert.equal(await page.locator("[name=token]").count(),0);
+    assert.equal((await page.request.get(origin+"/api/tree")).status(),200);
+  }
   await page.locator(".enhanced").waitFor();
   const other = await context.newPage();
   await other.goto(origin);
@@ -144,7 +149,7 @@ try {
   }
   await noSavedPassword();
   assert.deepEqual(errors,[]);
-  console.log("Passed web lock setup, downloads, wrong and correct passwords, cross-tab unlock and relock, reload, upload interruption and resume, bulk Delete and recoverable items");
+  console.log("Passed web lock", token ? "with sign-in" : "without sign-in", "including downloads, wrong and correct passwords, cross-tab unlock and relock, reload, upload interruption and resume, bulk Delete and recoverable items");
 } finally {
   await browser?.close();
   if (server?.exitCode===null && server.signalCode===null) {

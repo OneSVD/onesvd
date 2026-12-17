@@ -338,9 +338,13 @@ pub(crate) fn run(action: &str, mut args: impl Iterator<Item = OsString>) -> io:
     let mut port = None;
     let mut folder = None;
     let mut lan_subnet = None;
+    let mut clear_token = false;
     while let Some(arg) = args.next() {
         let arg_text = arg.to_string_lossy();
         match arg_text.as_ref() {
+            "--clear-token" if action == "install-service" && !clear_token => {
+                clear_token = true;
+            }
             "--lan-subnet" if action == "install-service" && lan_subnet.is_none() => {
                 let cidr = args
                     .next()
@@ -422,7 +426,7 @@ pub(crate) fn run(action: &str, mut args: impl Iterator<Item = OsString>) -> io:
     let slot = Slot { dir, port };
     if action == "install-service" {
         let root = folder.ok_or_else(|| invalid("provide a service folder"))?;
-        machine::install(&slot, root, lan_subnet)?;
+        machine::install(&slot, root, lan_subnet, clear_token)?;
         return save(&last, port.to_string().as_bytes());
     }
     if machine::manage(action, port, folder.as_deref())? {

@@ -17,14 +17,35 @@ impl Network {
         allow: Option<&str>,
         has_token: bool,
     ) -> io::Result<Self> {
+        if !host.is_loopback() && !has_token {
+            return Err(invalid("LAN access requires a nonempty ONESVD_TOKEN"));
+        }
+        Self::bind_to(host, port, allow)
+    }
+
+    // Only the Windows service opts into a specific private LAN at install
+    // time. Its shared router enforces the optional token on both listeners.
+    #[cfg(any(windows, test))]
+    pub(crate) fn service_lan(host: Ipv4Addr, port: u16, subnet: &str) -> io::Result<Self> {
+        let net = Self::bind_to(host, port, Some(subnet))?;
+        if !host.is_private()
+            || u32::from(host) & net.mask != net.subnet
+            || !Ipv4Addr::from(net.subnet).is_private()
+            || !Ipv4Addr::from(net.subnet | !net.mask).is_private()
+        {
+            return Err(invalid(
+                "service LAN address must be on the selected private subnet",
+            ));
+        }
+        Ok(net)
+    }
+
+    fn bind_to(host: Ipv4Addr, port: u16, allow: Option<&str>) -> io::Result<Self> {
         if port == 0 {
             return Err(invalid("invalid port"));
         }
         if host.is_unspecified() || host.is_multicast() || host.is_broadcast() {
             return Err(invalid("--host must be a specific local IPv4 address"));
-        }
-        if !host.is_loopback() && !has_token {
-            return Err(invalid("LAN access requires a nonempty ONESVD_TOKEN"));
         }
         let cidr = match allow {
             Some(cidr) => cidr,
@@ -117,6 +138,22 @@ mod tests {
         for bad in ["192.168.1.0", "0.0.0.0/0", "192.168.1.0/33", "localhost/32"] {
             assert!(Network::new(LAN, 7777, Some(bad), true).is_err());
         }
+    }
+
+    #[test]
+    fn optional_service_token_preserves_lan_boundaries() {
+        let net = Network::service_lan(LAN, 7777, "192.168.1.0/24").unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert(header::HOST, "192.168.1.10:7777".parse().unwrap());
+        assert!(net.accepts("192.168.1.32:3000".parse().unwrap(), &headers));
+        assert!(!net.accepts("192.168.2.32:3000".parse().unwrap(), &headers));
+        headers.insert(header::ORIGIN, "http://other.example".parse().unwrap());
+        assert!(!net.accepts("192.168.1.32:3000".parse().unwrap(), &headers));
+        for bad in ["0.0.0.0/0", "192.168.2.0/24", "192.168.0.0/15"] {
+            assert!(Network::service_lan(LAN, 7777, bad).is_err());
+        }
+        assert!(Network::service_lan(Ipv4Addr::UNSPECIFIED, 7777, "192.168.1.0/24").is_err());
+        assert!(Network::service_lan(Ipv4Addr::new(8, 8, 8, 8), 7777, "8.8.8.0/24").is_err());
     }
 
     #[test]

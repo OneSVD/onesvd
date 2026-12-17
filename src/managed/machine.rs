@@ -44,6 +44,23 @@ struct Config {
     limits: BTreeMap<String, u64>,
 }
 
+enum TokenUpdate {
+    Keep,
+    Set(String),
+    Clear,
+}
+
+impl TokenUpdate {
+    fn requested(clear: bool, supplied: Option<String>) -> io::Result<Self> {
+        match (clear, supplied) {
+            (true, Some(_)) => Err(invalid("cannot supply and clear an access token together")),
+            (true, None) => Ok(Self::Clear),
+            (false, Some(digest)) => Ok(Self::Set(digest)),
+            (false, None) => Ok(Self::Keep),
+        }
+    }
+}
+
 impl Config {
     fn new(
         root: PathBuf,
@@ -51,6 +68,7 @@ impl Config {
         old: Option<&Config>,
         session: Option<&Instance>,
         lan_subnet: Option<String>,
+        token: TokenUpdate,
     ) -> io::Result<Self> {
         let old = old.filter(|c| c.root == root);
         let session = session.filter(|s| s.root == root && old.is_none());
@@ -64,9 +82,13 @@ impl Config {
             owner,
             root,
             lan_subnet,
-            token_sha256: access_token()?
-                .or_else(|| old.and_then(|c| c.token_sha256.clone()))
-                .or_else(|| session.and_then(|s| s.token_sha256.clone())),
+            token_sha256: match token {
+                TokenUpdate::Clear => None,
+                TokenUpdate::Set(digest) => Some(digest),
+                TokenUpdate::Keep => old
+                    .and_then(|c| c.token_sha256.clone())
+                    .or_else(|| session.and_then(|s| s.token_sha256.clone())),
+            },
             upload_lock: digest("ONESVD_UPLOAD_LOCK")?
                 .or_else(|| old.and_then(|c| c.upload_lock.clone()))
                 .or_else(|| session.and_then(|s| s.upload_lock.clone())),
@@ -74,17 +96,14 @@ impl Config {
         })
     }
 
-    fn validate_lan(&self) -> io::Result<()> {
+    fn validate(&self) -> io::Result<()> {
         if let Some(cidr) = &self.lan_subnet {
             lan::validate(cidr)?;
-            // Check the actual digest before starting either listener. An empty
-            // environment value would otherwise mean anonymous access to Auth.
-            let mut bytes = [0u8; 32];
-            hex::decode_to_slice(self.token_sha256.as_deref().unwrap_or(""), &mut bytes).map_err(
-                |_| {
-                    invalid("LAN access needs a token. Rerun the installer with -LAN -PromptToken.")
-                },
-            )?;
+        }
+        // A malformed or empty saved verifier must never turn off sign-in.
+        if let Some(hash) = &self.token_sha256 {
+            hex::decode_to_slice(hash, &mut [0u8; 32])
+                .map_err(|_| invalid("invalid saved access token digest"))?;
         }
         Ok(())
     }
@@ -265,6 +284,14 @@ impl Installation {
                 println!("LAN configured for {subnet}");
             }
         }
+        if config.token_sha256.is_some() {
+            println!("Access token required.");
+        } else if config.lan_subnet.is_some() {
+            println!("No access token. Anyone on this subnet can browse and download files.");
+            println!("Until you set a password under + > Lock web changes, they can also edit files or set the first password.");
+        } else {
+            println!("No access token. Local access only.");
+        }
         Ok(())
     }
 
@@ -366,7 +393,7 @@ impl Installation {
             .read()?
             .ok_or_else(|| invalid("service configuration missing"))?;
         check_root(&config.root)?;
-        config.validate_lan()?;
+        config.validate()?;
         if config.lan_subnet.is_some() {
             if let Err(error) = save(&self.data.join("lan.addr"), b"") {
                 eprintln!("Could not clear LAN status: {error}");
@@ -476,7 +503,12 @@ fn check_owner(config: &Config, owner: &str) -> io::Result<()> {
     Ok(())
 }
 
-pub(super) fn install(slot: &Slot, root: PathBuf, lan_subnet: Option<String>) -> io::Result<()> {
+pub(super) fn install(
+    slot: &Slot,
+    root: PathBuf,
+    lan_subnet: Option<String>,
+    clear_token: bool,
+) -> io::Result<()> {
     direct(&root)?;
     check_root(&root)?;
     let port = slot.port;
@@ -501,8 +533,11 @@ pub(super) fn install(slot: &Slot, root: PathBuf, lan_subnet: Option<String>) ->
             "port {port} already has a different session"
         )));
     }
-    let config = Config::new(root, owner, old.as_ref(), session.as_ref(), lan_subnet)?;
-    config.validate_lan()?;
+    // A live per-user server can be newer than a removed service's settings.
+    let saved = old.as_ref().filter(|_| !live);
+    let token = TokenUpdate::requested(clear_token, access_token()?)?;
+    let config = Config::new(root, owner, saved, session.as_ref(), lan_subnet, token)?;
+    config.validate()?;
     let lan_ip = config.lan_subnet.as_deref().map(|cidr| {
         lan::address(cidr)?.ok_or_else(|| invalid(format!("no unique active Ethernet or Wi-Fi address on {cidr}. Verify the adapter and -Subnet.")))
     }).transpose()?;
@@ -526,6 +561,7 @@ pub(super) fn install(slot: &Slot, root: PathBuf, lan_subnet: Option<String>) ->
     fs::create_dir_all(&app.data)?;
     let mut created = false;
     let mut stopped_session = false;
+    let mut wrote_config = false;
     let mut apply = || -> io::Result<scm::Status> {
         if status.is_some() {
             scm::stop(port, &app.exe)?;
@@ -554,6 +590,7 @@ pub(super) fn install(slot: &Slot, root: PathBuf, lan_subnet: Option<String>) ->
             migrate_cache(slot, &config.root, &app.data)?;
         }
         save(&app.config, &serde_json::to_vec(&config)?)?;
+        wrote_config = true;
         let started = scm::start(port, &app.exe)?;
         if let Some(ip) = lan_ip {
             for _ in 0..50 {
@@ -583,6 +620,12 @@ pub(super) fn install(slot: &Slot, root: PathBuf, lan_subnet: Option<String>) ->
                         eprintln!("Permission cleanup failed: {e}");
                     }
                     scm::delete(port, &app.exe)?;
+                    if wrote_config {
+                        match &old {
+                            Some(prior) => save(&app.config, &serde_json::to_vec(prior)?)?,
+                            None => fs::remove_file(&app.config)?,
+                        }
+                    }
                 } else if status.is_some() {
                     scm::stop(port, &app.exe)?;
                     if let Some(prior) = previous.filter(|_| changed) {
@@ -736,27 +779,62 @@ mod tests {
         };
         let saved: Config = serde_json::from_slice(&serde_json::to_vec(&config).unwrap()).unwrap();
         assert!(config == saved);
-        saved.validate_lan().unwrap();
+        saved.validate().unwrap();
         check_owner(&saved, &config.owner).unwrap();
         assert!(check_owner(&saved, "another").is_err());
     }
 
     #[test]
-    fn old_services_stay_local_and_lan_requires_a_valid_token() {
+    fn old_services_stay_local_and_only_absent_tokens_allow_anonymous_access() {
         let mut saved: Config = serde_json::from_value(serde_json::json!({
             "owner": "user", "root": "D:\\Files", "limits": {},
             "token_sha256": null, "upload_lock": null
         }))
         .unwrap();
         assert!(saved.lan_subnet.is_none());
-        saved.validate_lan().unwrap();
+        saved.validate().unwrap();
         saved.lan_subnet = Some("192.168.1.0/24".into());
-        assert!(saved.validate_lan().is_err());
+        saved.validate().unwrap();
         saved.token_sha256 = Some(String::new());
-        assert!(saved.validate_lan().is_err());
+        assert!(saved.validate().is_err());
+        saved.token_sha256 = Some("xy".repeat(32));
+        assert!(saved.validate().is_err());
         saved.token_sha256 = Some("ab".repeat(32));
-        saved.validate_lan().unwrap();
+        saved.validate().unwrap();
         saved.lan_subnet = Some("0.0.0.0/0".into());
-        assert!(saved.validate_lan().is_err());
+        assert!(saved.validate().is_err());
+    }
+
+    #[test]
+    fn service_token_can_be_added_preserved_and_cleared_independently() {
+        let root = PathBuf::from(r"D:\Files");
+        let build = |old: Option<&Config>, clear, token| {
+            let update = TokenUpdate::requested(clear, token)?;
+            Config::new(
+                root.clone(),
+                "owner".into(),
+                old,
+                None,
+                Some("192.168.1.0/24".into()),
+                update,
+            )
+        };
+        let mut fresh = build(None, false, None).unwrap();
+        fresh.validate().unwrap();
+        assert!(fresh.token_sha256.is_none());
+        fresh.upload_lock = Some("bc".repeat(32));
+        let hash = "ab".repeat(32);
+        let protected = build(Some(&fresh), false, Some(hash.clone())).unwrap();
+        assert_eq!(protected.token_sha256.as_ref(), Some(&hash));
+        assert!(build(Some(&protected), false, None).unwrap() == protected);
+        assert!(build(Some(&protected), true, Some(hash)).is_err());
+        let cleared = build(Some(&protected), true, None).unwrap();
+        assert!(cleared.token_sha256.is_none());
+        assert_eq!(cleared.upload_lock, protected.upload_lock);
+        assert_eq!(cleared.lan_subnet, protected.lan_subnet);
+        assert!(build(Some(&cleared), false, None)
+            .unwrap()
+            .token_sha256
+            .is_none());
     }
 }

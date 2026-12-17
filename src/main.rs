@@ -32,18 +32,20 @@ const USAGE: &str = "OneSVD — hash or serve a local directory
   onesvd-rust tray  [--host IPv4] [--port 7777] PATH (Windows)
 
 Windows services and background instances:
-  onesvd install-service [--port PORT] [--lan-subnet CIDR] -- PATH   (Administrator)
+  onesvd install-service [--port PORT] [--lan-subnet CIDR] [--clear-token] -- PATH   (Administrator)
   onesvd remove-service [--port PORT]            (Administrator)
   onesvd start [--port PORT] [-- PATH]
   onesvd status | stop | restart | logs [--port PORT]
   onesvd list
 Omit --port to manage the most recently started instance.
+Windows service access tokens are optional. Upgrades preserve a saved
+token unless you pass --clear-token. The web changes password is separate.
 
 PATH defaults to ONESVD_ROOT. Plain hash always reads all files.
 Serve and hash --cached reuse persistent file digests. --verify forces
 a full read and refreshes the cache. ONESVD_CACHE_DIR overrides the
 per-user cache location. Symlinks and special files are skipped. Serve defaults to
-127.0.0.1. For LAN access set ONESVD_TOKEN and supply an interface IP
+127.0.0.1. For foreground LAN access set ONESVD_TOKEN and supply an interface IP
 and allowed client subnet, e.g. --host 192.168.1.10 --allow 192.168.1.0/24.
 HTTP is unencrypted. ONESVD_UPLOAD_LOCK accepts the SHA-256 hex digest
 of a password for web changes. ONESVD_VERIFY_INTERVAL_SECS defaults to

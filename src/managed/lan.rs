@@ -190,7 +190,7 @@ pub(super) async fn serve(
                 Err(error) => format!("LAN unavailable for {subnet}: {error}"),
                 Ok(None) => format!("LAN offline, waiting for Wi-Fi or Ethernet on {subnet}"),
                 Ok(Some(ip)) => {
-                    let network = Network::new(ip, port, Some(&subnet), true)?;
+                    let network = Network::service_lan(ip, port, &subnet)?;
                     match TcpListener::bind(network.bind).await {
                         Ok(listener) => {
                             let app = listener_app(&router, network);
